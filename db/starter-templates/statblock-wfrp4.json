@@ -1,0 +1,158 @@
+{
+  "name": "Warhammer Fantasy 4e stat block",
+  "game": "Warhammer Fantasy Roleplay",
+  "edition": "4e stat block",
+  "kind": "statblock",
+  "dice_game": "wfrp4",
+  "source": {
+    "title": "WFRP 4th edition fillable character sheet (character sheet, cut down for an NPC)",
+    "owner": "Cubicle 7 Entertainment",
+    "url": "https://cubicle7games.com/en_EU/blog/free-adventures-resources-for-wfrp",
+    "licence": null
+  },
+  "layout": {
+    "sections": [
+      {
+        "key": "s_overview",
+        "title": "Overview",
+        "compact": true,
+        "fields": [
+          {
+            "key": "species_and_career",
+            "label": "Species and Career",
+            "type": "text",
+            "summary": true
+          },
+          {
+            "key": "movement",
+            "label": "Movement",
+            "type": "number"
+          },
+          {
+            "key": "wounds",
+            "label": "Wounds",
+            "type": "counter",
+            "play": true
+          }
+        ]
+      },
+      {
+        "key": "s_characteristics",
+        "title": "Characteristics",
+        "abilities": true,
+        "fields": [
+          {
+            "key": "ws",
+            "label": "WS",
+            "type": "number"
+          },
+          {
+            "key": "bs",
+            "label": "BS",
+            "type": "number"
+          },
+          {
+            "key": "s",
+            "label": "S",
+            "type": "number"
+          },
+          {
+            "key": "t",
+            "label": "T",
+            "type": "number"
+          },
+          {
+            "key": "i",
+            "label": "I",
+            "type": "number"
+          },
+          {
+            "key": "ag",
+            "label": "Ag",
+            "type": "number"
+          },
+          {
+            "key": "dex",
+            "label": "Dex",
+            "type": "number"
+          },
+          {
+            "key": "int",
+            "label": "Int",
+            "type": "number"
+          },
+          {
+            "key": "wp",
+            "label": "WP",
+            "type": "number"
+          },
+          {
+            "key": "fel",
+            "label": "Fel",
+            "type": "number"
+          }
+        ]
+      },
+      {
+        "key": "s_weapons",
+        "title": "Weapons",
+        "fields": [
+          {
+            "key": "weapons",
+            "label": "Weapons",
+            "type": "list",
+            "columns": [
+              {
+                "key": "name",
+                "label": "Name"
+              },
+              {
+                "key": "damage",
+                "label": "Damage"
+              },
+              {
+                "key": "qualities",
+                "label": "Qualities"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "key": "s_more",
+        "title": "More",
+        "fields": [
+          {
+            "key": "skills",
+            "label": "Skills",
+            "type": "text",
+            "size": "full"
+          },
+          {
+            "key": "talents",
+            "label": "Talents",
+            "type": "text",
+            "size": "full"
+          },
+          {
+            "key": "traits",
+            "label": "Traits",
+            "type": "text",
+            "size": "full"
+          },
+          {
+            "key": "armour",
+            "label": "Armour",
+            "type": "text",
+            "size": "full"
+          },
+          {
+            "key": "notes",
+            "label": "Notes",
+            "type": "longtext"
+          }
+        ]
+      }
+    ]
+  }
+}

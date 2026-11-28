@@ -1,0 +1,129 @@
+{
+  "name": "Dragonbane stat block",
+  "game": "Dragonbane",
+  "edition": "NPC or monster",
+  "kind": "statblock",
+  "dice_game": "dragonbane",
+  "source": {
+    "title": "Dragonbane (NPC and monster format)",
+    "owner": "Free League Publishing",
+    "url": "https://freeleaguepublishing.com/community-content/free-tabletop-licenses/",
+    "licence": "Dragonbane Third-Party Licence"
+  },
+  "layout": {
+    "sections": [
+      {
+        "key": "s_overview",
+        "title": "Overview",
+        "compact": true,
+        "fields": [
+          {
+            "key": "ferocity",
+            "label": "Ferocity",
+            "type": "number"
+          },
+          {
+            "key": "size",
+            "label": "Size",
+            "type": "text"
+          },
+          {
+            "key": "movement",
+            "label": "Movement",
+            "type": "number"
+          },
+          {
+            "key": "armor",
+            "label": "Armor",
+            "type": "number"
+          },
+          {
+            "key": "hp",
+            "label": "HP",
+            "type": "counter",
+            "play": true
+          },
+          {
+            "key": "wp",
+            "label": "WP",
+            "type": "counter",
+            "play": true
+          },
+          {
+            "key": "damage_bonus",
+            "label": "Damage bonus",
+            "type": "text"
+          },
+          {
+            "key": "skills",
+            "label": "Skills",
+            "type": "text"
+          }
+        ]
+      },
+      {
+        "key": "s_attacks",
+        "title": "Attacks",
+        "fields": [
+          {
+            "key": "attacks",
+            "label": "Attacks",
+            "type": "list",
+            "columns": [
+              {
+                "key": "name",
+                "label": "Name"
+              },
+              {
+                "key": "skill",
+                "label": "Skill"
+              },
+              {
+                "key": "damage",
+                "label": "Damage"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "key": "s_monster_attacks",
+        "title": "Monster attacks",
+        "fields": [
+          {
+            "key": "monster_attacks",
+            "label": "Monster attacks",
+            "type": "list",
+            "columns": [
+              {
+                "key": "roll",
+                "label": "Roll"
+              },
+              {
+                "key": "attack",
+                "label": "Attack"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "key": "s_more",
+        "title": "More",
+        "fields": [
+          {
+            "key": "special_abilities",
+            "label": "Abilities",
+            "type": "text",
+            "size": "full"
+          },
+          {
+            "key": "notes",
+            "label": "Notes",
+            "type": "longtext"
+          }
+        ]
+      }
+    ]
+  }
+}

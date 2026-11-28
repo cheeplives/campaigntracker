@@ -1,0 +1,210 @@
+{
+  "name": "Legend of the Five Rings stat block",
+  "game": "Legend of the Five Rings",
+  "edition": "NPC stat block",
+  "kind": "statblock",
+  "dice_game": "l5r",
+  "source": {
+    "title": "Legend of the Five Rings 2nd Edition (2nd edition character sheet, cut down for an NPC)",
+    "owner": "rpgsheets.com (Wayback copy)",
+    "url": "https://web.archive.org/web/20101129154346id_/http://rpgsheets.com/sheets/048101.pdf",
+    "licence": null
+  },
+  "layout": {
+    "sections": [
+      {
+        "key": "s_overview",
+        "title": "Overview",
+        "compact": true,
+        "fields": [
+          {
+            "key": "type_line",
+            "label": "Clan, Family and School",
+            "type": "text",
+            "summary": true
+          },
+          {
+            "key": "rank",
+            "label": "Rank",
+            "type": "text"
+          },
+          {
+            "key": "wounds_taken",
+            "label": "Wounds Taken",
+            "type": "counter",
+            "play": true
+          },
+          {
+            "key": "wound_level",
+            "label": "Wound Level",
+            "type": "text"
+          },
+          {
+            "key": "tn_to_be_hit",
+            "label": "TN to Be Hit",
+            "type": "number"
+          },
+          {
+            "key": "initiative",
+            "label": "Initiative",
+            "type": "text"
+          },
+          {
+            "key": "void_points",
+            "label": "Void Points",
+            "type": "counter",
+            "play": true
+          }
+        ]
+      },
+      {
+        "key": "s_rings",
+        "title": "Rings",
+        "abilities": true,
+        "fields": [
+          {
+            "key": "earth",
+            "label": "Earth",
+            "type": "number"
+          },
+          {
+            "key": "water",
+            "label": "Water",
+            "type": "number"
+          },
+          {
+            "key": "fire",
+            "label": "Fire",
+            "type": "number"
+          },
+          {
+            "key": "air",
+            "label": "Air",
+            "type": "number"
+          },
+          {
+            "key": "void",
+            "label": "Void",
+            "type": "number"
+          }
+        ]
+      },
+      {
+        "key": "s_traits",
+        "title": "Traits",
+        "abilities": true,
+        "fields": [
+          {
+            "key": "stamina",
+            "label": "Stamina",
+            "type": "number"
+          },
+          {
+            "key": "willpower",
+            "label": "Willpower",
+            "type": "number"
+          },
+          {
+            "key": "strength",
+            "label": "Strength",
+            "type": "number"
+          },
+          {
+            "key": "perception",
+            "label": "Perception",
+            "type": "number"
+          },
+          {
+            "key": "agility",
+            "label": "Agility",
+            "type": "number"
+          },
+          {
+            "key": "intelligence",
+            "label": "Intelligence",
+            "type": "number"
+          },
+          {
+            "key": "reflexes",
+            "label": "Reflexes",
+            "type": "number"
+          },
+          {
+            "key": "awareness",
+            "label": "Awareness",
+            "type": "number"
+          }
+        ]
+      },
+      {
+        "key": "s_weapons",
+        "title": "Weapons",
+        "fields": [
+          {
+            "key": "weapons",
+            "label": "Weapons",
+            "type": "list",
+            "columns": [
+              {
+                "key": "weapon",
+                "label": "Weapon"
+              },
+              {
+                "key": "roll_keep_to_hit",
+                "label": "Roll & Keep To Hit"
+              },
+              {
+                "key": "roll_keep_damage",
+                "label": "Roll & Keep Damage"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "key": "s_skills",
+        "title": "Skills",
+        "fields": [
+          {
+            "key": "skills",
+            "label": "Skills",
+            "type": "list",
+            "columns": [
+              {
+                "key": "skill",
+                "label": "Skill"
+              },
+              {
+                "key": "level",
+                "label": "Level"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "key": "s_more",
+        "title": "More",
+        "fields": [
+          {
+            "key": "techniques",
+            "label": "Techniques",
+            "type": "text",
+            "size": "full"
+          },
+          {
+            "key": "honor",
+            "label": "Honor, Glory and Status",
+            "type": "text",
+            "size": "full"
+          },
+          {
+            "key": "notes",
+            "label": "Notes",
+            "type": "longtext"
+          }
+        ]
+      }
+    ]
+  }
+}

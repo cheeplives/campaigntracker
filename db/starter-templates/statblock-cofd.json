@@ -1,0 +1,166 @@
+{
+  "name": "Chronicles of Darkness stat block",
+  "game": "Chronicles of Darkness",
+  "edition": "NPC stat block",
+  "kind": "statblock",
+  "dice_game": "cofd",
+  "source": {
+    "title": "nWoD Mortal 2-page sheet (editable), by Mr. Gone (character sheet, cut down for an NPC)",
+    "owner": "Mr. Gone (fan sheet); game by White Wolf Publishing",
+    "url": "http://mrgone.rocksolidshells.com/pdf/NWOD/NWoD2-Page_Editable.pdf",
+    "licence": null
+  },
+  "layout": {
+    "sections": [
+      {
+        "key": "s_attributes",
+        "title": "Attributes",
+        "abilities": true,
+        "fields": [
+          {
+            "key": "intelligence",
+            "label": "Intelligence",
+            "type": "number"
+          },
+          {
+            "key": "wits",
+            "label": "Wits",
+            "type": "number"
+          },
+          {
+            "key": "resolve",
+            "label": "Resolve",
+            "type": "number"
+          },
+          {
+            "key": "strength",
+            "label": "Strength",
+            "type": "number"
+          },
+          {
+            "key": "dexterity",
+            "label": "Dexterity",
+            "type": "number"
+          },
+          {
+            "key": "stamina",
+            "label": "Stamina",
+            "type": "number"
+          },
+          {
+            "key": "presence",
+            "label": "Presence",
+            "type": "number"
+          },
+          {
+            "key": "manipulation",
+            "label": "Manipulation",
+            "type": "number"
+          },
+          {
+            "key": "composure",
+            "label": "Composure",
+            "type": "number"
+          }
+        ]
+      },
+      {
+        "key": "s_vitals",
+        "title": "Vitals",
+        "compact": true,
+        "fields": [
+          {
+            "key": "health",
+            "label": "Health",
+            "type": "counter",
+            "play": true
+          },
+          {
+            "key": "willpower",
+            "label": "Willpower",
+            "type": "counter",
+            "play": true
+          },
+          {
+            "key": "size",
+            "label": "Size",
+            "type": "number"
+          },
+          {
+            "key": "speed",
+            "label": "Speed",
+            "type": "number"
+          },
+          {
+            "key": "defense",
+            "label": "Defense",
+            "type": "number"
+          },
+          {
+            "key": "armor",
+            "label": "Armor",
+            "type": "number"
+          },
+          {
+            "key": "initiative_mod",
+            "label": "Initiative Mod",
+            "type": "number"
+          },
+          {
+            "key": "morality",
+            "label": "Morality",
+            "type": "number"
+          }
+        ]
+      },
+      {
+        "key": "s_weapons_attacks",
+        "title": "Weapons / Attacks",
+        "fields": [
+          {
+            "key": "weapons_attacks",
+            "label": "Weapons / Attacks",
+            "type": "list",
+            "columns": [
+              {
+                "key": "weapon_attack",
+                "label": "Weapon / Attack"
+              },
+              {
+                "key": "dice_pool",
+                "label": "Dice pool"
+              },
+              {
+                "key": "damage",
+                "label": "Damage"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "key": "s_more",
+        "title": "More",
+        "fields": [
+          {
+            "key": "skills",
+            "label": "Skills",
+            "type": "text",
+            "size": "full"
+          },
+          {
+            "key": "merits",
+            "label": "Merits",
+            "type": "text",
+            "size": "full"
+          },
+          {
+            "key": "notes",
+            "label": "Notes",
+            "type": "longtext"
+          }
+        ]
+      }
+    ]
+  }
+}

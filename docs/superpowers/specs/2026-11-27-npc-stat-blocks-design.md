@@ -134,7 +134,7 @@ The fields for each, as a guide. The builder sets keys, sizes and which sections
   'sheet', ADD dice_game VARCHAR(20) NULL`. `db/schema.sql` makes the same columns for fresh installs, and
   `upgrade_steps()` runs it when `sheet_templates.kind` is missing. Existing templates become `sheet`.
 - **Steps for Josh after deploy**: `deploy.sh` runs the migration (or `install.php`). Then Site Admin → *Load starter
-  templates* adds the nine stat block starters.
+  templates* adds the stat block starters (46 since the later batches).
 - No change to `sheet_characters`: an NPC's stat block is a character row like any other.
 
 ### Tests

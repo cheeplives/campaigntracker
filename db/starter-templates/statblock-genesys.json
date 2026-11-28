@@ -1,0 +1,171 @@
+{
+  "name": "Genesys adversary",
+  "game": "Genesys",
+  "edition": "Adversary",
+  "kind": "statblock",
+  "dice_game": "genesys",
+  "source": {
+    "title": "Genesys Character Sheet (character sheet, cut down for an adversary)",
+    "owner": "Fantasy Flight Games (Wayback copy)",
+    "url": "https://web.archive.org/web/2020id_/https://images-cdn.fantasyflightgames.com/filer_public/51/80/51807b45-7dc3-4530-93da-609c7075caad/genesys_character_sheet.pdf",
+    "licence": null
+  },
+  "layout": {
+    "sections": [
+      {
+        "key": "s_overview",
+        "title": "Overview",
+        "compact": true,
+        "fields": [
+          {
+            "key": "kind",
+            "label": "Kind",
+            "type": "choice",
+            "options": [
+              "Minion",
+              "Rival",
+              "Nemesis"
+            ],
+            "summary": true
+          },
+          {
+            "key": "soak_value",
+            "label": "Soak Value",
+            "type": "number"
+          },
+          {
+            "key": "wounds",
+            "label": "Wounds",
+            "type": "counter",
+            "play": true
+          },
+          {
+            "key": "strain",
+            "label": "Strain",
+            "type": "counter",
+            "play": true
+          },
+          {
+            "key": "melee_defense",
+            "label": "Melee Defense",
+            "type": "number"
+          },
+          {
+            "key": "ranged_defense",
+            "label": "Ranged Defense",
+            "type": "number"
+          }
+        ]
+      },
+      {
+        "key": "s_characteristics",
+        "title": "Characteristics",
+        "abilities": true,
+        "fields": [
+          {
+            "key": "brawn",
+            "label": "Brawn",
+            "type": "number"
+          },
+          {
+            "key": "agility",
+            "label": "Agility",
+            "type": "number"
+          },
+          {
+            "key": "intellect",
+            "label": "Intellect",
+            "type": "number"
+          },
+          {
+            "key": "cunning",
+            "label": "Cunning",
+            "type": "number"
+          },
+          {
+            "key": "willpower",
+            "label": "Willpower",
+            "type": "number"
+          },
+          {
+            "key": "presence",
+            "label": "Presence",
+            "type": "number"
+          }
+        ]
+      },
+      {
+        "key": "s_details",
+        "title": "Details",
+        "fields": [
+          {
+            "key": "skills",
+            "label": "Skills",
+            "type": "text",
+            "size": "full"
+          },
+          {
+            "key": "talents",
+            "label": "Talents",
+            "type": "text",
+            "size": "full"
+          },
+          {
+            "key": "special_abilities",
+            "label": "Abilities",
+            "type": "text",
+            "size": "full"
+          }
+        ]
+      },
+      {
+        "key": "s_weapons",
+        "title": "Weapons",
+        "fields": [
+          {
+            "key": "weapons",
+            "label": "Weapons",
+            "type": "list",
+            "columns": [
+              {
+                "key": "weapon",
+                "label": "Weapon"
+              },
+              {
+                "key": "skill",
+                "label": "Skill"
+              },
+              {
+                "key": "damage",
+                "label": "Damage"
+              },
+              {
+                "key": "crit",
+                "label": "Crit"
+              },
+              {
+                "key": "range",
+                "label": "Range"
+              },
+              {
+                "key": "special",
+                "label": "Special"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "key": "s_more",
+        "title": "More",
+        "fields": [
+          {
+            "key": "notes",
+            "label": "Notes",
+            "type": "longtext"
+          }
+        ]
+      }
+    ]
+  }
+}

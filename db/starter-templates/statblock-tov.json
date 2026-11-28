@@ -1,0 +1,215 @@
+{
+  "name": "Tales of the Valiant stat block",
+  "game": "Tales of the Valiant",
+  "edition": "Monster stat block",
+  "kind": "statblock",
+  "dice_game": "tov",
+  "source": {
+    "title": "Black Flag Reference Document (monster stat block format)",
+    "owner": "Kobold Press",
+    "url": "https://koboldpress.com/black-flag-roleplaying/",
+    "licence": "ORC Licence"
+  },
+  "layout": {
+    "sections": [
+      {
+        "key": "s_overview",
+        "title": "Overview",
+        "compact": true,
+        "fields": [
+          {
+            "key": "type_line",
+            "label": "Size and type",
+            "type": "text",
+            "summary": true
+          },
+          {
+            "key": "cr",
+            "label": "CR",
+            "type": "text"
+          },
+          {
+            "key": "ac",
+            "label": "AC",
+            "type": "number"
+          },
+          {
+            "key": "hp",
+            "label": "HP",
+            "type": "counter",
+            "play": true
+          },
+          {
+            "key": "speed",
+            "label": "Speed",
+            "type": "text"
+          },
+          {
+            "key": "perception",
+            "label": "Perception",
+            "type": "number"
+          },
+          {
+            "key": "stealth",
+            "label": "Stealth",
+            "type": "number"
+          },
+          {
+            "key": "senses",
+            "label": "Senses",
+            "type": "text"
+          },
+          {
+            "key": "languages",
+            "label": "Languages",
+            "type": "text"
+          }
+        ]
+      },
+      {
+        "key": "s_abilities",
+        "title": "Abilities",
+        "abilities": true,
+        "modifier": "dnd",
+        "fields": [
+          {
+            "key": "str",
+            "label": "Str",
+            "type": "number"
+          },
+          {
+            "key": "dex",
+            "label": "Dex",
+            "type": "number"
+          },
+          {
+            "key": "con",
+            "label": "Con",
+            "type": "number"
+          },
+          {
+            "key": "int",
+            "label": "Int",
+            "type": "number"
+          },
+          {
+            "key": "wis",
+            "label": "Wis",
+            "type": "number"
+          },
+          {
+            "key": "cha",
+            "label": "Cha",
+            "type": "number"
+          }
+        ]
+      },
+      {
+        "key": "s_details",
+        "title": "Details",
+        "compact": true,
+        "fields": [
+          {
+            "key": "vulnerable",
+            "label": "Vulnerable",
+            "type": "text"
+          },
+          {
+            "key": "resistant",
+            "label": "Resistant",
+            "type": "text"
+          },
+          {
+            "key": "immune",
+            "label": "Immune",
+            "type": "text"
+          }
+        ]
+      },
+      {
+        "key": "s_features",
+        "title": "Features",
+        "fields": [
+          {
+            "key": "features",
+            "label": "Features",
+            "type": "list",
+            "columns": [
+              {
+                "key": "name",
+                "label": "Name"
+              },
+              {
+                "key": "text",
+                "label": "Text"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "key": "s_actions",
+        "title": "Actions",
+        "fields": [
+          {
+            "key": "actions",
+            "label": "Actions",
+            "type": "list",
+            "columns": [
+              {
+                "key": "name",
+                "label": "Name"
+              },
+              {
+                "key": "text",
+                "label": "Text"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "key": "s_bonus_actions",
+        "title": "Bonus actions",
+        "fields": [
+          {
+            "key": "bonus_actions",
+            "label": "Bonus actions",
+            "type": "list",
+            "columns": [
+              {
+                "key": "name",
+                "label": "Name"
+              },
+              {
+                "key": "text",
+                "label": "Text"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "key": "s_reactions",
+        "title": "Reactions",
+        "fields": [
+          {
+            "key": "reactions",
+            "label": "Reactions",
+            "type": "list",
+            "columns": [
+              {
+                "key": "name",
+                "label": "Name"
+              },
+              {
+                "key": "text",
+                "label": "Text"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

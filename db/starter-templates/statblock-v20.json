@@ -1,0 +1,174 @@
+{
+  "name": "Classic World of Darkness stat block",
+  "game": "Vampire: The Masquerade",
+  "edition": "20th anniversary stat block",
+  "kind": "statblock",
+  "dice_game": "v20",
+  "source": {
+    "title": "V20 4-page sheet (Neonate, interactive), by Mr. Gone (character sheet, cut down for an NPC)",
+    "owner": "Mr. Gone (fan sheet); game by Onyx Path / White Wolf",
+    "url": "http://mrgone.rocksolidshells.com/pdf/V20/V20_4-Page_Neonate_Interactive.pdf",
+    "licence": null
+  },
+  "layout": {
+    "sections": [
+      {
+        "key": "s_overview",
+        "title": "Overview",
+        "compact": true,
+        "fields": [
+          {
+            "key": "clan_and_generation",
+            "label": "Clan and Generation",
+            "type": "text",
+            "summary": true
+          },
+          {
+            "key": "nature_and_demeanor",
+            "label": "Nature and Demeanor",
+            "type": "text"
+          }
+        ]
+      },
+      {
+        "key": "s_attributes",
+        "title": "Attributes",
+        "abilities": true,
+        "fields": [
+          {
+            "key": "strength",
+            "label": "Strength",
+            "type": "number"
+          },
+          {
+            "key": "dexterity",
+            "label": "Dexterity",
+            "type": "number"
+          },
+          {
+            "key": "stamina",
+            "label": "Stamina",
+            "type": "number"
+          },
+          {
+            "key": "charisma",
+            "label": "Charisma",
+            "type": "number"
+          },
+          {
+            "key": "manipulation",
+            "label": "Manipulation",
+            "type": "number"
+          },
+          {
+            "key": "appearance",
+            "label": "Appearance",
+            "type": "number"
+          },
+          {
+            "key": "perception",
+            "label": "Perception",
+            "type": "number"
+          },
+          {
+            "key": "intelligence",
+            "label": "Intelligence",
+            "type": "number"
+          },
+          {
+            "key": "wits",
+            "label": "Wits",
+            "type": "number"
+          }
+        ]
+      },
+      {
+        "key": "s_vitals",
+        "title": "Vitals",
+        "compact": true,
+        "fields": [
+          {
+            "key": "blood_pool",
+            "label": "Blood Pool",
+            "type": "counter",
+            "play": true
+          },
+          {
+            "key": "willpower",
+            "label": "Willpower",
+            "type": "counter",
+            "play": true
+          },
+          {
+            "key": "health",
+            "label": "Health levels marked",
+            "type": "pips",
+            "count": 7,
+            "play": true
+          },
+          {
+            "key": "humanity",
+            "label": "Humanity/Path",
+            "type": "number"
+          }
+        ]
+      },
+      {
+        "key": "s_disciplines",
+        "title": "Disciplines",
+        "fields": [
+          {
+            "key": "disciplines",
+            "label": "Disciplines",
+            "type": "list",
+            "columns": [
+              {
+                "key": "name",
+                "label": "Name"
+              },
+              {
+                "key": "rating",
+                "label": "Rating"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "key": "s_more",
+        "title": "More",
+        "fields": [
+          {
+            "key": "talents",
+            "label": "Talents",
+            "type": "text",
+            "size": "full"
+          },
+          {
+            "key": "skills",
+            "label": "Skills",
+            "type": "text",
+            "size": "full"
+          },
+          {
+            "key": "knowledges",
+            "label": "Knowledges",
+            "type": "text",
+            "size": "full"
+          },
+          {
+            "key": "backgrounds",
+            "label": "Backgrounds",
+            "type": "text",
+            "size": "full"
+          },
+          {
+            "key": "notes",
+            "label": "Notes",
+            "type": "longtext"
+          }
+        ]
+      }
+    ]
+  }
+}

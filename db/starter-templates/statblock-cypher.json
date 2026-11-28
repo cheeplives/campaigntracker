@@ -1,0 +1,116 @@
+{
+  "name": "Cypher System creature",
+  "game": "Cypher System",
+  "edition": "Creature or NPC",
+  "kind": "statblock",
+  "dice_game": "cypher",
+  "source": {
+    "title": "Cypher System Reference Document (creature and NPC format)",
+    "owner": "Monte Cook Games",
+    "url": "https://csol.montecookgames.com/",
+    "licence": "Cypher System Open License"
+  },
+  "layout": {
+    "sections": [
+      {
+        "key": "s_overview",
+        "title": "Overview",
+        "compact": true,
+        "fields": [
+          {
+            "key": "level",
+            "label": "Level and target number",
+            "type": "text",
+            "summary": true
+          },
+          {
+            "key": "health",
+            "label": "Health",
+            "type": "counter",
+            "play": true
+          },
+          {
+            "key": "armor",
+            "label": "Armor",
+            "type": "number"
+          },
+          {
+            "key": "damage_inflicted",
+            "label": "Damage inflicted",
+            "type": "text"
+          },
+          {
+            "key": "movement",
+            "label": "Movement",
+            "type": "text"
+          }
+        ]
+      },
+      {
+        "key": "s_details",
+        "title": "Details",
+        "fields": [
+          {
+            "key": "motive",
+            "label": "Motive",
+            "type": "text",
+            "size": "full"
+          },
+          {
+            "key": "environment",
+            "label": "Environment",
+            "type": "text",
+            "size": "full"
+          },
+          {
+            "key": "modifications",
+            "label": "Modifications",
+            "type": "text",
+            "size": "full"
+          },
+          {
+            "key": "combat",
+            "label": "Combat",
+            "type": "text",
+            "size": "full"
+          },
+          {
+            "key": "interaction",
+            "label": "Interaction",
+            "type": "text",
+            "size": "full"
+          },
+          {
+            "key": "use",
+            "label": "Use",
+            "type": "text",
+            "size": "full"
+          },
+          {
+            "key": "loot",
+            "label": "Loot",
+            "type": "text",
+            "size": "full"
+          },
+          {
+            "key": "gm_intrusion",
+            "label": "GM intrusion",
+            "type": "text",
+            "size": "full"
+          }
+        ]
+      },
+      {
+        "key": "s_more",
+        "title": "More",
+        "fields": [
+          {
+            "key": "notes",
+            "label": "Notes",
+            "type": "longtext"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,195 @@
+{
+  "name": "Shadowrun stat block",
+  "game": "Shadowrun",
+  "edition": "NPC stat block",
+  "kind": "statblock",
+  "dice_game": "sr5",
+  "source": {
+    "title": "Shadowrun- 4th Edition (4th edition character sheet, cut down for an NPC)",
+    "owner": "rpgsheets.com (Wayback copy)",
+    "url": "https://web.archive.org/web/20101129140948id_/http://rpgsheets.com/sheets/073102.pdf",
+    "licence": null
+  },
+  "layout": {
+    "sections": [
+      {
+        "key": "s_overview",
+        "title": "Overview",
+        "compact": true,
+        "fields": [
+          {
+            "key": "metatype",
+            "label": "Metatype",
+            "type": "text",
+            "summary": true
+          },
+          {
+            "key": "initiative",
+            "label": "Initiative",
+            "type": "text"
+          },
+          {
+            "key": "edge",
+            "label": "Edge",
+            "type": "counter",
+            "play": true
+          },
+          {
+            "key": "essence",
+            "label": "Essence",
+            "type": "number"
+          },
+          {
+            "key": "magic_or_resonance",
+            "label": "Magic or Resonance",
+            "type": "text"
+          },
+          {
+            "key": "armor",
+            "label": "Armor",
+            "type": "text"
+          }
+        ]
+      },
+      {
+        "key": "s_attributes",
+        "title": "Attributes",
+        "abilities": true,
+        "fields": [
+          {
+            "key": "body",
+            "label": "Body",
+            "type": "number"
+          },
+          {
+            "key": "agility",
+            "label": "Agility",
+            "type": "number"
+          },
+          {
+            "key": "reaction",
+            "label": "Reaction",
+            "type": "number"
+          },
+          {
+            "key": "strength",
+            "label": "Strength",
+            "type": "number"
+          },
+          {
+            "key": "charisma",
+            "label": "Charisma",
+            "type": "number"
+          },
+          {
+            "key": "intuition",
+            "label": "Intuition",
+            "type": "number"
+          },
+          {
+            "key": "logic",
+            "label": "Logic",
+            "type": "number"
+          },
+          {
+            "key": "willpower",
+            "label": "Willpower",
+            "type": "number"
+          }
+        ]
+      },
+      {
+        "key": "s_condition_monitor",
+        "title": "Condition Monitor",
+        "compact": true,
+        "fields": [
+          {
+            "key": "physical",
+            "label": "Physical Damage Track",
+            "type": "counter",
+            "play": true
+          },
+          {
+            "key": "stun",
+            "label": "Stun Damage Track",
+            "type": "counter",
+            "play": true
+          }
+        ]
+      },
+      {
+        "key": "s_active_skills",
+        "title": "Active Skills",
+        "fields": [
+          {
+            "key": "active_skills",
+            "label": "Active Skills",
+            "type": "list",
+            "columns": [
+              {
+                "key": "skill_name",
+                "label": "Skill Name"
+              },
+              {
+                "key": "rtg",
+                "label": "Rtg."
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "key": "s_weapons",
+        "title": "Weapons",
+        "fields": [
+          {
+            "key": "weapons",
+            "label": "Weapons",
+            "type": "list",
+            "columns": [
+              {
+                "key": "weapon",
+                "label": "Weapon"
+              },
+              {
+                "key": "damage",
+                "label": "Damage"
+              },
+              {
+                "key": "ap",
+                "label": "AP"
+              },
+              {
+                "key": "mode",
+                "label": "Mode"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "key": "s_more",
+        "title": "More",
+        "fields": [
+          {
+            "key": "qualities",
+            "label": "Qualities",
+            "type": "text",
+            "size": "full"
+          },
+          {
+            "key": "cyberware_and_gear",
+            "label": "Cyberware and gear",
+            "type": "text",
+            "size": "full"
+          },
+          {
+            "key": "notes",
+            "label": "Notes",
+            "type": "longtext"
+          }
+        ]
+      }
+    ]
+  }
+}

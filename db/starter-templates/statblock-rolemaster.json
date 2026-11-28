@@ -1,0 +1,125 @@
+{
+  "name": "Rolemaster stat block",
+  "game": "Rolemaster",
+  "edition": "NPC stat block",
+  "kind": "statblock",
+  "dice_game": "rolemaster",
+  "source": {
+    "title": "Character Record Sheets T-6.1 to T-6.4 (character record, cut down for an NPC)",
+    "owner": "Iron Crown Enterprises",
+    "url": "https://web.archive.org/web/20101129164154id_/http://rpgsheets.com/sheets/128001.pdf",
+    "licence": null
+  },
+  "layout": {
+    "sections": [
+      {
+        "key": "s_overview",
+        "title": "Overview",
+        "compact": true,
+        "fields": [
+          {
+            "key": "race_and_profession",
+            "label": "Race and Profession",
+            "type": "text",
+            "summary": true
+          },
+          {
+            "key": "level",
+            "label": "Level",
+            "type": "number"
+          },
+          {
+            "key": "hits",
+            "label": "Hits",
+            "type": "counter",
+            "play": true
+          },
+          {
+            "key": "power_points",
+            "label": "Power Points",
+            "type": "counter",
+            "play": true
+          },
+          {
+            "key": "armor_type",
+            "label": "Armor Type",
+            "type": "text"
+          },
+          {
+            "key": "total_db",
+            "label": "Total DB",
+            "type": "text"
+          },
+          {
+            "key": "base_movement_rate",
+            "label": "Base Movement Rate",
+            "type": "text"
+          }
+        ]
+      },
+      {
+        "key": "s_attacks",
+        "title": "Attacks",
+        "fields": [
+          {
+            "key": "attacks",
+            "label": "Attacks",
+            "type": "list",
+            "columns": [
+              {
+                "key": "attack",
+                "label": "Attack"
+              },
+              {
+                "key": "bonus",
+                "label": "Bonus"
+              },
+              {
+                "key": "notes",
+                "label": "Notes"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "key": "s_skills",
+        "title": "Skills",
+        "fields": [
+          {
+            "key": "skills",
+            "label": "Skills",
+            "type": "list",
+            "columns": [
+              {
+                "key": "skill",
+                "label": "Skill"
+              },
+              {
+                "key": "bonus",
+                "label": "Bonus"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "key": "s_more",
+        "title": "More",
+        "fields": [
+          {
+            "key": "resistance_rolls",
+            "label": "Resistance Rolls",
+            "type": "text",
+            "size": "full"
+          },
+          {
+            "key": "notes",
+            "label": "Notes",
+            "type": "longtext"
+          }
+        ]
+      }
+    ]
+  }
+}

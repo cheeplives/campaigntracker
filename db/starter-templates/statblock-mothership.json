@@ -1,0 +1,88 @@
+{
+  "name": "Mothership stat block",
+  "game": "Mothership",
+  "edition": "NPC or horror",
+  "kind": "statblock",
+  "dice_game": "mothership",
+  "source": {
+    "title": "Mothership 1E (NPC and horror format)",
+    "owner": "Tuesday Knight Games",
+    "url": "https://www.tuesdayknightgames.com/pages/mothership-3rd-party-license",
+    "licence": "Mothership Third Party License"
+  },
+  "layout": {
+    "sections": [
+      {
+        "key": "s_overview",
+        "title": "Overview",
+        "compact": true,
+        "fields": [
+          {
+            "key": "combat",
+            "label": "Combat",
+            "type": "number"
+          },
+          {
+            "key": "instinct",
+            "label": "Instinct",
+            "type": "number"
+          },
+          {
+            "key": "armor_points",
+            "label": "Armor Points",
+            "type": "text"
+          },
+          {
+            "key": "health",
+            "label": "Health",
+            "type": "counter",
+            "play": true
+          },
+          {
+            "key": "wounds",
+            "label": "Wounds",
+            "type": "number"
+          }
+        ]
+      },
+      {
+        "key": "s_attacks",
+        "title": "Attacks",
+        "fields": [
+          {
+            "key": "attacks",
+            "label": "Attacks",
+            "type": "list",
+            "columns": [
+              {
+                "key": "name",
+                "label": "Name"
+              },
+              {
+                "key": "damage",
+                "label": "Damage"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "key": "s_more",
+        "title": "More",
+        "fields": [
+          {
+            "key": "special",
+            "label": "Special",
+            "type": "text",
+            "size": "full"
+          },
+          {
+            "key": "notes",
+            "label": "Notes",
+            "type": "longtext"
+          }
+        ]
+      }
+    ]
+  }
+}

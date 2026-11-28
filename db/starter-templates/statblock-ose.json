@@ -1,0 +1,117 @@
+{
+  "name": "Old-School Essentials monster",
+  "game": "Old-School Essentials",
+  "edition": "Monster (also for B/X D&D)",
+  "kind": "statblock",
+  "dice_game": "ose",
+  "source": {
+    "title": "Old-School Essentials System Reference Document (monster format)",
+    "owner": "Necrotic Gnome",
+    "url": "https://oldschoolessentials.necroticgnome.com/srd/",
+    "licence": "OGL 1.0a"
+  },
+  "layout": {
+    "sections": [
+      {
+        "key": "s_overview",
+        "title": "Overview",
+        "compact": true,
+        "fields": [
+          {
+            "key": "ac",
+            "label": "AC",
+            "type": "number"
+          },
+          {
+            "key": "hit_dice",
+            "label": "Hit dice",
+            "type": "text"
+          },
+          {
+            "key": "hp",
+            "label": "HP",
+            "type": "counter",
+            "play": true
+          },
+          {
+            "key": "attacks",
+            "label": "Attacks",
+            "type": "text"
+          },
+          {
+            "key": "thac0",
+            "label": "THAC0",
+            "type": "text"
+          },
+          {
+            "key": "movement",
+            "label": "Movement",
+            "type": "text"
+          },
+          {
+            "key": "saving_throws",
+            "label": "Saving throws",
+            "type": "text"
+          },
+          {
+            "key": "morale",
+            "label": "Morale",
+            "type": "number"
+          },
+          {
+            "key": "alignment",
+            "label": "Alignment",
+            "type": "text"
+          },
+          {
+            "key": "xp",
+            "label": "XP",
+            "type": "number"
+          },
+          {
+            "key": "number_appearing",
+            "label": "Number appearing",
+            "type": "text"
+          },
+          {
+            "key": "treasure_type",
+            "label": "Treasure type",
+            "type": "text"
+          }
+        ]
+      },
+      {
+        "key": "s_abilities",
+        "title": "Abilities",
+        "fields": [
+          {
+            "key": "special_abilities",
+            "label": "Abilities",
+            "type": "list",
+            "columns": [
+              {
+                "key": "name",
+                "label": "Name"
+              },
+              {
+                "key": "text",
+                "label": "Text"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "key": "s_more",
+        "title": "More",
+        "fields": [
+          {
+            "key": "notes",
+            "label": "Notes",
+            "type": "longtext"
+          }
+        ]
+      }
+    ]
+  }
+}

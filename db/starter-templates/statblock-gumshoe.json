@@ -1,0 +1,97 @@
+{
+  "name": "GUMSHOE antagonist",
+  "game": "GUMSHOE",
+  "edition": "Antagonist",
+  "kind": "statblock",
+  "dice_game": "gumshoe",
+  "source": {
+    "title": "GUMSHOE System Reference Document (antagonist format)",
+    "owner": "Pelgrane Press",
+    "url": "https://site.pelgranepress.com/index.php/the-gumshoe-system-reference-document/",
+    "licence": "CC BY 3.0 / OGL 1.0a"
+  },
+  "layout": {
+    "sections": [
+      {
+        "key": "s_abilities",
+        "title": "Abilities",
+        "compact": true,
+        "fields": [
+          {
+            "key": "athletics",
+            "label": "Athletics",
+            "type": "counter",
+            "play": true
+          },
+          {
+            "key": "health",
+            "label": "Health",
+            "type": "counter",
+            "play": true
+          },
+          {
+            "key": "scuffling",
+            "label": "Scuffling",
+            "type": "counter",
+            "play": true
+          },
+          {
+            "key": "shooting",
+            "label": "Shooting",
+            "type": "counter",
+            "play": true
+          },
+          {
+            "key": "weapons",
+            "label": "Weapons",
+            "type": "counter",
+            "play": true
+          }
+        ]
+      },
+      {
+        "key": "s_combat",
+        "title": "Combat",
+        "compact": true,
+        "fields": [
+          {
+            "key": "hit_threshold",
+            "label": "Hit threshold",
+            "type": "number"
+          },
+          {
+            "key": "alertness_modifier",
+            "label": "Alertness modifier",
+            "type": "text"
+          },
+          {
+            "key": "stealth_modifier",
+            "label": "Stealth modifier",
+            "type": "text"
+          },
+          {
+            "key": "weapon",
+            "label": "Weapon",
+            "type": "text"
+          },
+          {
+            "key": "armor",
+            "label": "Armor",
+            "type": "text"
+          }
+        ]
+      },
+      {
+        "key": "s_more",
+        "title": "More",
+        "fields": [
+          {
+            "key": "notes",
+            "label": "Notes",
+            "type": "longtext"
+          }
+        ]
+      }
+    ]
+  }
+}

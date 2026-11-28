@@ -1,0 +1,187 @@
+{
+  "name": "Unknown Armies stat block",
+  "game": "Unknown Armies",
+  "edition": "NPC stat block",
+  "kind": "statblock",
+  "dice_game": "ua",
+  "source": {
+    "title": "UA3 Character Sheets (character sheet, cut down for an NPC)",
+    "owner": "Atlas Games",
+    "url": "https://www.atlas-games.com/atlas-cms/resources/pdfs/ua3charactersheets2019-10-25.pdf",
+    "licence": null
+  },
+  "layout": {
+    "sections": [
+      {
+        "key": "s_overview",
+        "title": "Overview",
+        "compact": true,
+        "fields": [
+          {
+            "key": "distinguishing_characteristics",
+            "label": "Distinguishing Characteristics",
+            "type": "text",
+            "summary": true
+          },
+          {
+            "key": "current_objective",
+            "label": "Current Objective",
+            "type": "text"
+          },
+          {
+            "key": "wound_threshold",
+            "label": "Wound Threshold",
+            "type": "number"
+          },
+          {
+            "key": "wounds",
+            "label": "Wounds",
+            "type": "counter",
+            "play": true
+          }
+        ]
+      },
+      {
+        "key": "s_abilities",
+        "title": "Abilities",
+        "abilities": true,
+        "fields": [
+          {
+            "key": "fitness",
+            "label": "Fitness",
+            "type": "number"
+          },
+          {
+            "key": "dodge",
+            "label": "Dodge",
+            "type": "number"
+          },
+          {
+            "key": "knowledge",
+            "label": "Knowledge",
+            "type": "number"
+          },
+          {
+            "key": "lie",
+            "label": "Lie",
+            "type": "number"
+          },
+          {
+            "key": "notice",
+            "label": "Notice",
+            "type": "number"
+          },
+          {
+            "key": "secrecy",
+            "label": "Secrecy",
+            "type": "number"
+          },
+          {
+            "key": "connect",
+            "label": "Connect",
+            "type": "number"
+          },
+          {
+            "key": "struggle",
+            "label": "Struggle",
+            "type": "number"
+          },
+          {
+            "key": "status",
+            "label": "Status",
+            "type": "number"
+          },
+          {
+            "key": "pursuit",
+            "label": "Pursuit",
+            "type": "number"
+          }
+        ]
+      },
+      {
+        "key": "s_shock_gauges_hardened",
+        "title": "Shock gauges, hardened",
+        "compact": true,
+        "fields": [
+          {
+            "key": "helplessness",
+            "label": "Helplessness",
+            "type": "pips",
+            "count": 9,
+            "play": true
+          },
+          {
+            "key": "isolation",
+            "label": "Isolation",
+            "type": "pips",
+            "count": 9,
+            "play": true
+          },
+          {
+            "key": "self",
+            "label": "Self",
+            "type": "pips",
+            "count": 9,
+            "play": true
+          },
+          {
+            "key": "unnatural",
+            "label": "Unnatural",
+            "type": "pips",
+            "count": 9,
+            "play": true
+          },
+          {
+            "key": "violence",
+            "label": "Violence",
+            "type": "pips",
+            "count": 9,
+            "play": true
+          }
+        ]
+      },
+      {
+        "key": "s_identities",
+        "title": "Identities",
+        "fields": [
+          {
+            "key": "identities",
+            "label": "Identities",
+            "type": "list",
+            "columns": [
+              {
+                "key": "i_m_a",
+                "label": "I'm a…"
+              },
+              {
+                "key": "pct",
+                "label": "%"
+              },
+              {
+                "key": "features",
+                "label": "Features"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "key": "s_more",
+        "title": "More",
+        "fields": [
+          {
+            "key": "passions",
+            "label": "Passions",
+            "type": "text",
+            "size": "full"
+          },
+          {
+            "key": "notes",
+            "label": "Notes",
+            "type": "longtext"
+          }
+        ]
+      }
+    ]
+  }
+}

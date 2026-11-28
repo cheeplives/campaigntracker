@@ -1,0 +1,149 @@
+{
+  "name": "Traveller / Cepheus Engine NPC",
+  "game": "Traveller",
+  "edition": "NPC (Cepheus Engine)",
+  "kind": "statblock",
+  "dice_game": "traveller",
+  "source": {
+    "title": "Cepheus Engine System Reference Document (character format)",
+    "owner": "Samardan Press",
+    "url": "https://www.drivethrurpg.com/product/186894/Cepheus-Engine-System-Reference-Document",
+    "licence": "OGL 1.0a"
+  },
+  "layout": {
+    "sections": [
+      {
+        "key": "s_overview",
+        "title": "Overview",
+        "compact": true,
+        "fields": [
+          {
+            "key": "career_and_terms",
+            "label": "Career and terms",
+            "type": "text",
+            "summary": true
+          },
+          {
+            "key": "upp",
+            "label": "UPP",
+            "type": "text"
+          },
+          {
+            "key": "age",
+            "label": "Age",
+            "type": "number"
+          }
+        ]
+      },
+      {
+        "key": "s_characteristics",
+        "title": "Characteristics",
+        "abilities": true,
+        "fields": [
+          {
+            "key": "str",
+            "label": "Str",
+            "type": "counter",
+            "play": true
+          },
+          {
+            "key": "dex",
+            "label": "Dex",
+            "type": "counter",
+            "play": true
+          },
+          {
+            "key": "end",
+            "label": "End",
+            "type": "counter",
+            "play": true
+          },
+          {
+            "key": "int",
+            "label": "Int",
+            "type": "number"
+          },
+          {
+            "key": "edu",
+            "label": "Edu",
+            "type": "number"
+          },
+          {
+            "key": "soc",
+            "label": "Soc",
+            "type": "number"
+          }
+        ]
+      },
+      {
+        "key": "s_skills",
+        "title": "Skills",
+        "fields": [
+          {
+            "key": "skills",
+            "label": "Skills",
+            "type": "list",
+            "columns": [
+              {
+                "key": "skill",
+                "label": "Skill"
+              },
+              {
+                "key": "level",
+                "label": "Level"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "key": "s_weapons",
+        "title": "Weapons",
+        "fields": [
+          {
+            "key": "weapons",
+            "label": "Weapons",
+            "type": "list",
+            "columns": [
+              {
+                "key": "name",
+                "label": "Name"
+              },
+              {
+                "key": "damage",
+                "label": "Damage"
+              },
+              {
+                "key": "range",
+                "label": "Range"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "key": "s_more",
+        "title": "More",
+        "fields": [
+          {
+            "key": "armour",
+            "label": "Armour",
+            "type": "text",
+            "size": "full"
+          },
+          {
+            "key": "equipment",
+            "label": "Equipment",
+            "type": "text",
+            "size": "full"
+          },
+          {
+            "key": "notes",
+            "label": "Notes",
+            "type": "longtext"
+          }
+        ]
+      }
+    ]
+  }
+}

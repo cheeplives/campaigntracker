@@ -1,0 +1,164 @@
+{
+  "name": "Delta Green stat block",
+  "game": "Delta Green",
+  "edition": "NPC stat block",
+  "kind": "statblock",
+  "dice_game": "deltagreen",
+  "source": {
+    "title": "Delta Green: Need to Know (free quickstart; NPC format)",
+    "owner": "Arc Dream Publishing",
+    "url": "https://www.delta-green.com/",
+    "licence": null
+  },
+  "layout": {
+    "sections": [
+      {
+        "key": "s_overview",
+        "title": "Overview",
+        "compact": true,
+        "fields": [
+          {
+            "key": "profession",
+            "label": "Profession",
+            "type": "text",
+            "summary": true
+          },
+          {
+            "key": "age",
+            "label": "Age",
+            "type": "number"
+          }
+        ]
+      },
+      {
+        "key": "s_statistics",
+        "title": "Statistics",
+        "abilities": true,
+        "fields": [
+          {
+            "key": "str",
+            "label": "STR",
+            "type": "number"
+          },
+          {
+            "key": "con",
+            "label": "CON",
+            "type": "number"
+          },
+          {
+            "key": "dex",
+            "label": "DEX",
+            "type": "number"
+          },
+          {
+            "key": "int",
+            "label": "INT",
+            "type": "number"
+          },
+          {
+            "key": "pow",
+            "label": "POW",
+            "type": "number"
+          },
+          {
+            "key": "cha",
+            "label": "CHA",
+            "type": "number"
+          }
+        ]
+      },
+      {
+        "key": "s_vitals",
+        "title": "Vitals",
+        "compact": true,
+        "fields": [
+          {
+            "key": "hp",
+            "label": "HP",
+            "type": "counter",
+            "play": true
+          },
+          {
+            "key": "wp",
+            "label": "WP",
+            "type": "counter",
+            "play": true
+          },
+          {
+            "key": "san",
+            "label": "SAN",
+            "type": "counter",
+            "play": true
+          },
+          {
+            "key": "breaking_point",
+            "label": "Breaking point",
+            "type": "number"
+          },
+          {
+            "key": "armor",
+            "label": "Armor",
+            "type": "text"
+          }
+        ]
+      },
+      {
+        "key": "s_skills",
+        "title": "Skills",
+        "fields": [
+          {
+            "key": "skills",
+            "label": "Skills",
+            "type": "list",
+            "columns": [
+              {
+                "key": "name",
+                "label": "Name"
+              },
+              {
+                "key": "chance",
+                "label": "Chance"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "key": "s_attacks",
+        "title": "Attacks",
+        "fields": [
+          {
+            "key": "attacks",
+            "label": "Attacks",
+            "type": "list",
+            "columns": [
+              {
+                "key": "name",
+                "label": "Name"
+              },
+              {
+                "key": "chance",
+                "label": "Chance"
+              },
+              {
+                "key": "damage",
+                "label": "Damage"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "key": "s_more",
+        "title": "More",
+        "fields": [
+          {
+            "key": "notes",
+            "label": "Notes",
+            "type": "longtext"
+          }
+        ]
+      }
+    ]
+  }
+}

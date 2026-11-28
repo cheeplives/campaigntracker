@@ -1,0 +1,68 @@
+{
+  "name": "Mörk Borg creature",
+  "game": "Mörk Borg",
+  "edition": "Creature",
+  "kind": "statblock",
+  "dice_game": "morkborg",
+  "source": {
+    "title": "MÖRK BORG (creature format)",
+    "owner": "Ockult Örtmästare Games and Stockholm Kartell",
+    "url": "https://morkborg.com/license/",
+    "licence": "MÖRK BORG Third Party License"
+  },
+  "layout": {
+    "sections": [
+      {
+        "key": "s_overview",
+        "title": "Overview",
+        "compact": true,
+        "fields": [
+          {
+            "key": "hp",
+            "label": "HP",
+            "type": "counter",
+            "play": true
+          },
+          {
+            "key": "morale",
+            "label": "Morale",
+            "type": "number"
+          },
+          {
+            "key": "armor",
+            "label": "Armor",
+            "type": "text"
+          },
+          {
+            "key": "attack",
+            "label": "Attack",
+            "type": "text"
+          }
+        ]
+      },
+      {
+        "key": "s_details",
+        "title": "Details",
+        "fields": [
+          {
+            "key": "special",
+            "label": "Special",
+            "type": "text",
+            "size": "full"
+          }
+        ]
+      },
+      {
+        "key": "s_more",
+        "title": "More",
+        "fields": [
+          {
+            "key": "notes",
+            "label": "Notes",
+            "type": "longtext"
+          }
+        ]
+      }
+    ]
+  }
+}

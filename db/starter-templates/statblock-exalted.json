@@ -1,0 +1,195 @@
+{
+  "name": "Exalted stat block",
+  "game": "Exalted",
+  "edition": "NPC stat block",
+  "kind": "statblock",
+  "dice_game": "exalted",
+  "source": {
+    "title": "Exalted- 2nd Edition (character sheet, cut down for an NPC)",
+    "owner": "rpgsheets.com (Wayback copy)",
+    "url": "https://web.archive.org/web/20101129153807id_/http://rpgsheets.com/sheets/157101.pdf",
+    "licence": null
+  },
+  "layout": {
+    "sections": [
+      {
+        "key": "s_overview",
+        "title": "Overview",
+        "compact": true,
+        "fields": [
+          {
+            "key": "exalt_type_and_caste",
+            "label": "Exalt Type and Caste",
+            "type": "text",
+            "summary": true
+          },
+          {
+            "key": "motivation",
+            "label": "Motivation",
+            "type": "text"
+          }
+        ]
+      },
+      {
+        "key": "s_attributes",
+        "title": "Attributes",
+        "abilities": true,
+        "fields": [
+          {
+            "key": "strength",
+            "label": "Strength",
+            "type": "number"
+          },
+          {
+            "key": "dexterity",
+            "label": "Dexterity",
+            "type": "number"
+          },
+          {
+            "key": "stamina",
+            "label": "Stamina",
+            "type": "number"
+          },
+          {
+            "key": "charisma",
+            "label": "Charisma",
+            "type": "number"
+          },
+          {
+            "key": "manipulation",
+            "label": "Manipulation",
+            "type": "number"
+          },
+          {
+            "key": "appearance",
+            "label": "Appearance",
+            "type": "number"
+          },
+          {
+            "key": "perception",
+            "label": "Perception",
+            "type": "number"
+          },
+          {
+            "key": "intelligence",
+            "label": "Intelligence",
+            "type": "number"
+          },
+          {
+            "key": "wits",
+            "label": "Wits",
+            "type": "number"
+          }
+        ]
+      },
+      {
+        "key": "s_vitals",
+        "title": "Vitals",
+        "compact": true,
+        "fields": [
+          {
+            "key": "willpower",
+            "label": "Willpower",
+            "type": "counter",
+            "play": true
+          },
+          {
+            "key": "essence",
+            "label": "Essence",
+            "type": "counter",
+            "play": true
+          },
+          {
+            "key": "soak",
+            "label": "Soak (B / L / A)",
+            "type": "text"
+          },
+          {
+            "key": "health",
+            "label": "Health Levels Marked",
+            "type": "pips",
+            "count": 7,
+            "play": true
+          },
+          {
+            "key": "dodge_dv",
+            "label": "Dodge DV",
+            "type": "number"
+          },
+          {
+            "key": "parry_dv",
+            "label": "Parry DV",
+            "type": "number"
+          }
+        ]
+      },
+      {
+        "key": "s_attacks",
+        "title": "Attacks",
+        "fields": [
+          {
+            "key": "attacks",
+            "label": "Attacks",
+            "type": "list",
+            "columns": [
+              {
+                "key": "name",
+                "label": "Name"
+              },
+              {
+                "key": "dice_pool",
+                "label": "Dice pool"
+              },
+              {
+                "key": "damage",
+                "label": "Damage"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "key": "s_charms",
+        "title": "Charms",
+        "fields": [
+          {
+            "key": "charms",
+            "label": "Charms",
+            "type": "list",
+            "columns": [
+              {
+                "key": "name",
+                "label": "Name"
+              },
+              {
+                "key": "cost",
+                "label": "Cost"
+              },
+              {
+                "key": "notes",
+                "label": "Notes"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "key": "s_more",
+        "title": "More",
+        "fields": [
+          {
+            "key": "ability_dots",
+            "label": "Abilities",
+            "type": "text",
+            "size": "full"
+          },
+          {
+            "key": "notes",
+            "label": "Notes",
+            "type": "longtext"
+          }
+        ]
+      }
+    ]
+  }
+}

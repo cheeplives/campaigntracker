@@ -1,0 +1,186 @@
+{
+  "name": "GURPS stat block",
+  "game": "GURPS",
+  "edition": "NPC stat block",
+  "kind": "statblock",
+  "dice_game": "gurps",
+  "source": {
+    "title": "GURPS 4E Character Sheet (character sheet, cut down for an NPC)",
+    "owner": "Steve Jackson Games",
+    "url": "https://www.sjgames.com/gurps/resources/CharacterSheet.pdf",
+    "licence": null
+  },
+  "layout": {
+    "sections": [
+      {
+        "key": "s_attributes",
+        "title": "Attributes",
+        "abilities": true,
+        "fields": [
+          {
+            "key": "st",
+            "label": "ST",
+            "type": "number"
+          },
+          {
+            "key": "dx",
+            "label": "DX",
+            "type": "number"
+          },
+          {
+            "key": "iq",
+            "label": "IQ",
+            "type": "number"
+          },
+          {
+            "key": "ht",
+            "label": "HT",
+            "type": "number"
+          },
+          {
+            "key": "will",
+            "label": "Will",
+            "type": "number"
+          },
+          {
+            "key": "per",
+            "label": "Per",
+            "type": "number"
+          }
+        ]
+      },
+      {
+        "key": "s_vitals",
+        "title": "Vitals",
+        "compact": true,
+        "fields": [
+          {
+            "key": "hp",
+            "label": "HP",
+            "type": "counter",
+            "play": true
+          },
+          {
+            "key": "fp",
+            "label": "FP",
+            "type": "counter",
+            "play": true
+          },
+          {
+            "key": "basic_speed",
+            "label": "Basic Speed",
+            "type": "text"
+          },
+          {
+            "key": "basic_move",
+            "label": "Basic Move",
+            "type": "number"
+          },
+          {
+            "key": "dodge",
+            "label": "Dodge",
+            "type": "number"
+          },
+          {
+            "key": "parry",
+            "label": "Parry",
+            "type": "number"
+          },
+          {
+            "key": "block",
+            "label": "Block",
+            "type": "number"
+          },
+          {
+            "key": "dr",
+            "label": "DR",
+            "type": "text"
+          },
+          {
+            "key": "size_modifier",
+            "label": "Size Modifier",
+            "type": "text"
+          },
+          {
+            "key": "damage_thr_sw",
+            "label": "Damage (Thr / Sw)",
+            "type": "text"
+          }
+        ]
+      },
+      {
+        "key": "s_attacks",
+        "title": "Attacks",
+        "fields": [
+          {
+            "key": "attacks",
+            "label": "Attacks",
+            "type": "list",
+            "columns": [
+              {
+                "key": "weapon",
+                "label": "Weapon"
+              },
+              {
+                "key": "skill",
+                "label": "Skill"
+              },
+              {
+                "key": "damage",
+                "label": "Damage"
+              },
+              {
+                "key": "reach_or_range",
+                "label": "Reach or range"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "key": "s_skills",
+        "title": "Skills",
+        "fields": [
+          {
+            "key": "skills",
+            "label": "Skills",
+            "type": "list",
+            "columns": [
+              {
+                "key": "name",
+                "label": "Name"
+              },
+              {
+                "key": "level",
+                "label": "Level"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "key": "s_more",
+        "title": "More",
+        "fields": [
+          {
+            "key": "advantages",
+            "label": "Advantages",
+            "type": "text",
+            "size": "full"
+          },
+          {
+            "key": "disadvantages",
+            "label": "Disadvantages",
+            "type": "text",
+            "size": "full"
+          },
+          {
+            "key": "notes",
+            "label": "Notes",
+            "type": "longtext"
+          }
+        ]
+      }
+    ]
+  }
+}

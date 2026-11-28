@@ -1,0 +1,174 @@
+{
+  "name": "One-Roll Engine stat block",
+  "game": "One-Roll Engine",
+  "edition": "NPC stat block",
+  "kind": "statblock",
+  "dice_game": "ore",
+  "source": {
+    "title": "REIGN Character Sheet (blank) (Reign character sheet, cut down for an NPC)",
+    "owner": "Greg Stolze",
+    "url": "https://www.gregstolze.com/reign/downloads/REIGN_Sheet_Blank.pdf",
+    "licence": null
+  },
+  "layout": {
+    "sections": [
+      {
+        "key": "s_stats",
+        "title": "Stats",
+        "abilities": true,
+        "fields": [
+          {
+            "key": "body",
+            "label": "Body",
+            "type": "number"
+          },
+          {
+            "key": "coordination",
+            "label": "Coordination",
+            "type": "number"
+          },
+          {
+            "key": "sense",
+            "label": "Sense",
+            "type": "number"
+          },
+          {
+            "key": "knowledge",
+            "label": "Knowledge",
+            "type": "number"
+          },
+          {
+            "key": "command",
+            "label": "Command",
+            "type": "number"
+          },
+          {
+            "key": "charm",
+            "label": "Charm",
+            "type": "number"
+          }
+        ]
+      },
+      {
+        "key": "s_overview",
+        "title": "Overview",
+        "compact": true,
+        "fields": [
+          {
+            "key": "type_line",
+            "label": "Company and Duty",
+            "type": "text",
+            "summary": true
+          },
+          {
+            "key": "threat",
+            "label": "Threat",
+            "type": "number"
+          },
+          {
+            "key": "wounds",
+            "label": "Wounds",
+            "type": "counter",
+            "play": true
+          }
+        ]
+      },
+      {
+        "key": "s_skills",
+        "title": "Skills",
+        "fields": [
+          {
+            "key": "skills",
+            "label": "Skills",
+            "type": "list",
+            "columns": [
+              {
+                "key": "skill",
+                "label": "Skill"
+              },
+              {
+                "key": "pool",
+                "label": "Pool"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "key": "s_weapons",
+        "title": "Weapons",
+        "fields": [
+          {
+            "key": "weapons",
+            "label": "Weapons",
+            "type": "list",
+            "columns": [
+              {
+                "key": "weapon",
+                "label": "Weapon"
+              },
+              {
+                "key": "attack_pool",
+                "label": "Attack Pool"
+              },
+              {
+                "key": "dmg",
+                "label": "Dmg."
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "key": "s_hit_locations",
+        "title": "Hit Locations",
+        "fields": [
+          {
+            "key": "hit_locations",
+            "label": "Hit Locations",
+            "type": "list",
+            "columns": [
+              {
+                "key": "location",
+                "label": "Location"
+              },
+              {
+                "key": "roll",
+                "label": "Roll"
+              },
+              {
+                "key": "armor",
+                "label": "Armor"
+              },
+              {
+                "key": "shock",
+                "label": "Shock"
+              },
+              {
+                "key": "killing",
+                "label": "Killing"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "key": "s_more",
+        "title": "More",
+        "fields": [
+          {
+            "key": "advantages",
+            "label": "Advantages and Esoteric Disciplines",
+            "type": "text",
+            "size": "full"
+          },
+          {
+            "key": "notes",
+            "label": "Notes",
+            "type": "longtext"
+          }
+        ]
+      }
+    ]
+  }
+}

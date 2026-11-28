@@ -1,0 +1,127 @@
+{
+  "name": "Sorcerer NPC",
+  "game": "Sorcerer",
+  "edition": "NPC",
+  "kind": "statblock",
+  "dice_game": "sorcerer",
+  "source": {
+    "title": "Sorcerer character sheet (character sheet, cut down for an NPC)",
+    "owner": "Adept Press",
+    "url": "https://web.archive.org/web/20101129164140id_/http://rpgsheets.com/sheets/186001.pdf",
+    "licence": null
+  },
+  "layout": {
+    "sections": [
+      {
+        "key": "s_overview",
+        "title": "Overview",
+        "compact": true,
+        "fields": [
+          {
+            "key": "telltale",
+            "label": "Telltale",
+            "type": "text",
+            "summary": true
+          },
+          {
+            "key": "humanity",
+            "label": "Humanity",
+            "type": "counter",
+            "play": true
+          }
+        ]
+      },
+      {
+        "key": "s_scores",
+        "title": "Scores",
+        "abilities": true,
+        "fields": [
+          {
+            "key": "stamina",
+            "label": "Stamina",
+            "type": "number"
+          },
+          {
+            "key": "will",
+            "label": "Will",
+            "type": "number"
+          },
+          {
+            "key": "lore",
+            "label": "Lore",
+            "type": "number"
+          },
+          {
+            "key": "cover",
+            "label": "Cover",
+            "type": "number"
+          }
+        ]
+      },
+      {
+        "key": "s_details",
+        "title": "Details",
+        "fields": [
+          {
+            "key": "descriptors",
+            "label": "Descriptors",
+            "type": "text",
+            "size": "full"
+          },
+          {
+            "key": "price",
+            "label": "Price",
+            "type": "text",
+            "size": "full"
+          },
+          {
+            "key": "kicker",
+            "label": "Kicker",
+            "type": "text",
+            "size": "full"
+          }
+        ]
+      },
+      {
+        "key": "s_bound_demons",
+        "title": "Bound Demons",
+        "fields": [
+          {
+            "key": "bound_demons",
+            "label": "Bound Demons",
+            "type": "list",
+            "columns": [
+              {
+                "key": "name",
+                "label": "Name"
+              },
+              {
+                "key": "type",
+                "label": "Type"
+              },
+              {
+                "key": "telltale",
+                "label": "Telltale"
+              },
+              {
+                "key": "need",
+                "label": "Need"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "key": "s_more",
+        "title": "More",
+        "fields": [
+          {
+            "key": "notes",
+            "label": "Notes",
+            "type": "longtext"
+          }
+        ]
+      }
+    ]
+  }
+}
