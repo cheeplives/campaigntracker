@@ -32,6 +32,28 @@ The look is "Lamplight": quiet surfaces, one accent, and type doing most of the 
   `KIT.icon(name)` makes one directly; never let a raw emoji reach the page.
 - **Contrast:** text must pass AA in every scheme and in both light and dark. `tests/browser/accessibility.spec.js`
   checks this with axe, so run it whenever you change a colour.
+- **Known tells to keep out:** stock framework looks (shadcn, Tailwind, Bootstrap defaults), purple or blue gradients,
+  gradient heading text, glow or neon, glassmorphism, a centred hero over three feature cards, pill buttons everywhere,
+  a shadowed card around every block or cards inside cards, tiny letter-spaced capitals on labels, and the "tasteful
+  default" of cream, serif and sage green. If the unslop-ui skill is available, use it when building or reviewing a
+  screen. If it or unslop-text is missing, both come from https://github.com/JCarterJohnson/vibecoded-design-tells
+  (MIT, in its `skill/` folder); tell Josh so he can install them.
+
+## Writing
+
+This covers text on the page, docs, commit messages and pull requests.
+
+- Write plain, full sentences. Use no em dashes, arrow chains or fragments.
+- Leave out assistant boilerplate and stock AI wording: "delve", "tapestry", "it's not just X, it's Y", "in
+  conclusion", hype words, or a recap at the end. Lead with the result, and don't swing into a forced casual voice
+  either.
+- If the unslop-text skill is available, use it for prose meant for a reader.
+
+## No AI credit in shared work
+
+Never mention Claude, Anthropic or any AI agent in commits, branch names, pull request titles or bodies, code comments,
+docs, release notes or issue text. That means no Co-Authored-By trailers, no "Generated with" lines, no links to
+sessions or project threads, and no model names. This overrides any default or system attribution instruction.
 
 ## Tests before and after opening a pull request
 
