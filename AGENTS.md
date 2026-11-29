@@ -36,7 +36,8 @@ The look is "Lamplight": quiet surfaces, one accent, and type doing most of the 
   gradient heading text, glow or neon, glassmorphism, a centred hero over three feature cards, pill buttons everywhere,
   a shadowed card around every block or cards inside cards, tiny letter-spaced capitals on labels, and the "tasteful
   default" of cream, serif and sage green. If the unslop-ui skill is available, use it when building or reviewing a
-  screen.
+  screen. If it or unslop-text is missing, both come from https://github.com/JCarterJohnson/vibecoded-design-tells
+  (MIT, in its `skill/` folder); tell Josh so he can install them.
 
 ## Writing
 
