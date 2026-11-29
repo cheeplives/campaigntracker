@@ -3058,3 +3058,7 @@ dialog.kit-dialog.econ-dialog { width: min(640px, calc(100vw - 32px)); max-heigh
 /* The privacy policy and terms (privacy/, terms/): plain pages with no app around them. */
 main.legal { max-width: 860px; }
 main.legal h2 { margin-top: 1.4em; } main.legal h3 { margin-top: 1em; }
+.cycleline { margin: -4px 0 10px; }
+.cycleseg { margin-right: 14px; white-space: nowrap; }
+.cycleseg strong { color: var(--text); font-weight: 600; }
+.cal-stats { display: block; margin-top: 4px; }

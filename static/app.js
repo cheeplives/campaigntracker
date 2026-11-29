@@ -765,14 +765,14 @@
     const c = cal(), p = E.fromAbs(c, abs ?? today());
     // with eras the year is typed as its number in an era (27 RA), and the era is picked next to it
     const at = E.eraOf(c, p.year), eras = E.eraList(c);
-    const y = el('input', { type: 'number', value: eras.length ? at.year : p.year, class: 'w-year', 'aria-label': 'Year' });
+    const y = el('input', { type: 'number', value: at.year, class: 'w-year', 'aria-label': 'Year' });
     const era = eras.length ? select([...eras.map(e => [e.index, e.abbr || e.name]), ['', 'Calendar year']], at.era ? at.era.index : '',
       { 'aria-label': 'Era', 'data-tip': 'The era the year is counted in. Calendar year: the plain year number, ignoring eras' }) : null;
     const m = select(c.months.map((mo, i) => [i, mo.name]), p.month, { 'aria-label': 'Month' });
     const d = el('input', { type: 'number', min: 1, value: p.day, class: 'w-day', 'aria-label': 'Day' });
     const wrap = el('span', { class: 'datepick' }, ...clean([d, m, y, era]));
     wrap.getAbs = () => {
-      const yy = era && era.value !== '' ? E.eraYear(c.eras[Number(era.value)], Number(y.value)) : Number(y.value), mm = Number(m.value);
+      const yy = era && era.value !== '' ? E.eraYear(c.eras[Number(era.value)], Number(y.value)) : E.yearFromNumber(c, Number(y.value)), mm = Number(m.value);
       const len = E.monthLength(c, yy, mm);
       return E.toAbs(c, yy, mm, Math.max(1, Math.min(Number(d.value) || 1, len)));
     };
@@ -2133,13 +2133,14 @@
     const c = cal(), st = vs();
     const body = el('div', { class: 'card' });
     const anchor = st.anchor;
-    let from, to, title, titleTip, seasonLine = null;
+    let from, to, title, titleTip, seasonLine = null, cycleYear = null;
     if (st.mode === 'month') {
       const p = E.fromAbs(c, anchor);
       from = E.toAbs(c, p.year, p.month, 1);
       to = from + E.monthLength(c, p.year, p.month) - 1;
       title = `${c.months[p.month].name} ${E.yearLabel(c, p.year)}`;
       titleTip = eraTip(c, p.year);
+      cycleYear = p.year;
       const segs = (c.seasons || []).length ? E.monthSeasons(c, p.year)[p.month].seasons : [];
       if (segs.length) seasonLine = el('div', { class: 'seasonline' }, segs.map((x, i) =>
         el('span', { class: 'seasonseg' }, seasonChip(x), i ? ` begins on day ${x.from}` : '')));
@@ -2149,13 +2150,19 @@
       to = from + E.yearLength(c, y) - 1;
       title = E.yearLabel(c, y);
       titleTip = eraTip(c, y);
+      cycleYear = y;
     } else {
       // walk back to the first weekday, then forward through a full week (festival days have no weekday)
       const wl = E.weekLength(c);
       let start = anchor, guard = 0;
       if (c.weekdays.length) while (E.weekday(c, start) !== 0 && guard++ < 400) start--;
       let end = start, n = 0;
-      while (n < wl && end - start < 400) { if (!c.weekdays.length || E.weekday(c, end) !== null) n++; end++; }
+      while (n < wl && end - start < 400) {
+        // where every month starts its own week, a month's last week stops at the month's end
+        if (c.weekReset && end > start && E.weekday(c, end) === 0) break;
+        if (!c.weekdays.length || E.weekday(c, end) !== null) n++;
+        end++;
+      }
       from = start; to = end - 1;
       title = `${E.fmtDate(c, from, { noWeekday: true })} – ${E.fmtDate(c, to, { noWeekday: true })}`;
     }
@@ -2170,7 +2177,11 @@
         }
         st.anchor = E.toAbs(c, y, m, 1);
       } else if (st.mode === 'year') st.anchor = E.toAbs(c, E.fromAbs(c, anchor).year + dir, 0, 1);
-      else st.anchor = anchor + dir * E.weekLength(c);
+      else if (c.weekReset) { // weeks are uneven here: go to the day after this one's last, or the day before its first
+        let next = dir > 0 ? to + 1 : from - 1;
+        for (let guard = 0; guard < 400 && E.weekday(c, next) === null; guard++) next += dir;
+        st.anchor = next;
+      } else st.anchor = anchor + dir * E.weekLength(c);
       route();
     };
     const jump = datePicker(anchor);
@@ -2183,7 +2194,10 @@
         btn('Year', () => { st.mode = 'year'; route(); }, st.mode === 'year' ? 'small on' : 'small', 'Every month of the year on one page. Click a month\'s name to open it, or a day to open the day'))),
       el('span', { class: 'jump' }, jump, btn('Go', () => { st.anchor = jump.getAbs(); route(); }, 'small', 'Show the date picked on the left')));
 
-    mount(...campaignHeader('calendar'), toolbar, seasonLine, body);
+    // each cycle's name for the year shown, like "Zodiac: Rat"
+    const cycles = cycleYear === null ? [] : E.cyclesOf(c, cycleYear);
+    const cycleLine = cycles.length ? el('div', { class: 'cycleline muted small' }, cycles.map(x => el('span', { class: 'cycleseg' }, x.name ? `${x.name}: ` : '', el('strong', {}, x.value)))) : null;
+    mount(...campaignHeader('calendar'), toolbar, cycleLine, seasonLine, body);
     body.append(el('p', { class: 'muted' }, 'Loading…'));
     const data = await fetchRange(from, to);
     const missing = []; for (let d = from; d <= to; d++) if (!data.days.get(d)?.weather) missing.push(d);
