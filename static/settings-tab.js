@@ -378,6 +378,9 @@
             'Used for anyone who hasn\'t chosen their own units. Covers every temperature, distance, depth and speed the app works out'),
           field('Show temperatures', el('input', { type: 'checkbox', name: 'show_temps', checked: !campHidesTemps() }), null,
             'Off: weather shows no temperatures for anyone, whatever units they use'),
+          field('Temperatures as', select([['numbers', 'Numbers (31°C)'], ['both', 'A word and the number (Hot, 31°C)'], ['words', 'Words only (Hot)'], ['words_players', 'Words for players, both for GMs']],
+            st.temp_style || 'numbers', { name: 'temp_style' }), null,
+            'Words run from Bitter cold through Mild to Scorching. Words for players keeps the numbers off the players\' pages; it is how the page is drawn, not a secret the server keeps'),
           field('Players see future weather', el('input', { type: 'checkbox', name: 'players_see_future_weather', checked: !!st.players_see_future_weather }), null,
             'Off: players only see weather up to today. On: they also see days you have generated ahead, like a forecast'),
           field('Players can add events', el('input', { type: 'checkbox', name: 'players_can_add_events', checked: !!st.players_can_add_events }), 'They can always add notes to events they can see'),
@@ -394,7 +397,7 @@
         const v = formData(general);
         const s = { ...st, current_region: v.current_region ? Number(v.current_region) : null, genre: v.genre, time_unit: v.time_unit, units: v.units, hide_temps: !v.show_temps,
           players_see_future_weather: v.players_see_future_weather, players_can_add_events: v.players_can_add_events, fan_wiki: v.fan_wiki || st.fan_wiki,
-          legend_recent: !!v.legend_recent, legend_pinned: !!v.legend_pinned };
+          temp_style: v.temp_style === 'numbers' ? undefined : v.temp_style, legend_recent: !!v.legend_recent, legend_pinned: !!v.legend_pinned };
         if (!s.fan_wiki) delete s.fan_wiki;
         delete s.temp_unit;
         const body = { name: v.name, description: v.description, settings: s };
@@ -470,6 +473,9 @@ const plainMonths = trial.months.map(m => (shared.includes(m) ? { name: m.name, 
           field('…except every N years', el('input', { type: 'number', name: 'leap_skip', value: L.skip || 0 }), null, 'Years divisible by this are not leap years after all. Gregorian: 100'),
           field('…unless every N years', el('input', { type: 'number', name: 'leap_unskip', value: L.unskip || 0 }), null, 'Years divisible by this are leap years again. Gregorian: 400')),
         leapNote, statsNote,
+        el('div', { class: 'grid2' },
+          field('Number the months', el('input', { type: 'checkbox', name: 'month_numbers', checked: !!c.monthNumbers }), 'The month and year views show each month\'s place in the year before its name, like "3. Thirdmonth"'),
+          field('Number the days of the year', el('input', { type: 'checkbox', name: 'day_of_year', checked: !!c.dayOfYear }), 'Each day of the month view also shows its count from the start of the year')),
         field('Eras — one per line: Name, abbreviation, first year[, restart | before]', ta('eras', t.eras, 3),
           'e.g. Dale Reckoning, DR, 1. Add "restart" to count the era\'s years from 1, or "before" for the years before it, counted back (1 BCE)',
           'An era runs from its first year until the next one starts, and its abbreviation replaces the year suffix (1492 DR). Only one era can be "before". Leave the box empty for no eras.\nYears are typed and stored as calendar years; eras only change how they are labelled. Date pickers take the year in an era, with the era picked next to it. Use {E} in the date format to show the era\'s full name'),
@@ -482,8 +488,10 @@ const plainMonths = trial.months.map(m => (shared.includes(m) ? { name: m.name, 
         field('Season dates are for the', select([['north', 'Northern hemisphere'], ['south', 'Southern hemisphere']], c.hemisphere || 'north', { name: 'cal_hemisphere' }),
           'Regions in the other hemisphere get the opposite season'),
         seasons,
+        field('Tint the calendar\'s days by season', el('input', { type: 'checkbox', name: 'season_tint', checked: !!c.seasonTint }), 'A light wash of the season\'s colour on each day of the month and year views',
+          'Spring is green, summer gold, autumn orange and winter blue, by the season\'s climate, as the party\'s region has it. A season with no climate is left plain.'),
         el('small', { class: 'muted' }, 'Start months use the saved month list; save month changes first, then adjust seasons.'),
-        field('Moons — one per line: Name, cycle days, reference day, brightness 0–1, color[, erratic][, red moon]', ta('moons', t.moons, 3), 'Reference day = an absolute day number when the moon is new. Today is absolute day ' + today() + '. "red moon" makes it Glorantha\'s Red Moon: its phase follows the weekday (Black on the third, Full on the sixth) and the land each region sees it from.'),
+        field('Moons — one per line: Name, cycle days, reference day, brightness 0–1, color[, erratic][, red moon][, hidden][, shadow #color]', ta('moons', t.moons, 3), '"hidden" keeps a moon from players: they never see it or its name, though its light still counts. "shadow #1b2a4a" draws the moon with its dark side in that colour. Reference day = an absolute day number when the moon is new. Today is absolute day ' + today() + '. "red moon" makes it Glorantha\'s Red Moon: its phase follows the weekday (Black on the third, Full on the sixth) and the land each region sees it from.'),
         el('details', {}, el('summary', {}, 'Advanced: raw calendar JSON'), ta('raw', JSON.stringify(c, null, 1), 12),
           el('small', { class: 'muted' }, 'If you edit this box, it is saved instead of the fields above.')),
         el('button', { class: 'primary' }, 'Save calendar'));

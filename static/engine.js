@@ -435,6 +435,43 @@
     const sunrise = clamp(a.r + (b.r - a.r) * f, 0, H), sunset = clamp(a.s + (b.s - a.s) * f, 0, H);
     return { sunrise, sunset, daylight: Math.max(0, sunset - sunrise) };
   }
+  const SUN_EVENTS = { longest: 'Longest day', shortest: 'Shortest day', equinox_rising: 'Equinox, days lengthening', equinox_falling: 'Equinox, days shortening' };
+  /**
+   * The year's turning points, from the sunrise and sunset times: the longest and shortest day, and the two equinoxes
+   * (the days when day and night are nearest equal, once as the days lengthen and once as they shorten). Returns
+   * [{ day, kind }] with absolute days, empty when the seasons give no times or every day is as long as the next.
+   * A region in the other hemisphere has them half a year away, as sunTimes does.
+   */
+  function sunEvents(cal, year, hemisphere) {
+    prep(cal);
+    const key = `${year}|${hemisphere || ''}`;
+    if (!cal._sunEvents) Object.defineProperty(cal, '_sunEvents', { value: new Map(), enumerable: false });
+    if (cal._sunEvents.has(key)) return cal._sunEvents.get(key);
+    const out = [], start = yearStart(cal, year), len = yearLength(cal, year), half = (Number(cal.hoursPerDay) || 24) / 2;
+    const light = d => { const t = sunTimes(cal, d, hemisphere); return t ? t.daylight : null; };
+    if (light(start) !== null) {
+      let hi = start, lo = start;
+      const L = Array.from({ length: len + 1 }, (_, i) => light(start - 1 + i)); // L[0] is the day before the year
+      for (let i = 1; i <= len; i++) { if (L[i] > light(hi) + 1e-9) hi = start + i - 1; if (L[i] < light(lo) - 1e-9) lo = start + i - 1; }
+      if (light(hi) - light(lo) > 1e-6) {
+        out.push({ day: hi, kind: 'longest' }, { day: lo, kind: 'shortest' });
+        // an equinox is where the day's length crosses half the day: the nearer of the two days either side
+        for (let i = 1; i <= len; i++) {
+          const a = L[i - 1] - half, b = L[i] - half;
+          if (a < 0 && b >= 0) out.push({ day: start + i - 1 - (Math.abs(a) < Math.abs(b) && i > 1 ? 1 : 0), kind: 'equinox_rising' });
+          if (a > 0 && b <= 0) out.push({ day: start + i - 1 - (Math.abs(a) < Math.abs(b) && i > 1 ? 1 : 0), kind: 'equinox_falling' });
+        }
+      }
+    }
+    out.sort((a, b) => a.day - b.day);
+    cal._sunEvents.set(key, out);
+    return out;
+  }
+  /** The turning points that fall on day d: [{ day, kind, label }]. */
+  function sunEventsOn(cal, d, hemisphere) {
+    if (!(cal.seasons || []).some(x => x && x.sunrise)) return [];
+    return sunEvents(cal, fromAbs(cal, d).year, hemisphere).filter(e => e.day === d).map(e => ({ ...e, label: SUN_EVENTS[e.kind] }));
+  }
   /** Natural light 0–5 at hour t of a day with these sun times: daylight 5, the hour after sunrise and before sunset 4,
    * the hour of twilight either side 2, night 0. */
   function sunLight(cal, sun, t) {
@@ -503,7 +540,7 @@
       const idx = bearing === 'full' ? 3 : mod(Math.floor(day - RED_MOON_CLAYDAY + ahead + 0.5), 7);
       const [label, ph] = RED_MOON_PHASES[idx];
       const illum = Math.round((1 - Math.cos(2 * Math.PI * ph)) / 2 * 1e9) / 1e9;
-      return { name: moon.name, phase: ph, illum, label, icon: MOON_PHASES[mod(Math.round(ph * 8), 8)][1], color: moon.color, redMoon: true };
+      return { name: moon.name, phase: ph, illum, label, icon: MOON_PHASES[mod(Math.round(ph * 8), 8)][1], color: moon.color, shadow: moon.shadow, hidden: !!moon.hidden, redMoon: true };
     }
     const cycle = Number(moon.cycle) || 28;
     const t = d + 0.5 - Number(moon.ref || 0);
@@ -513,9 +550,13 @@
     // rounded, since Math.cos may differ in the last bit between engines (Firefox and V8 do on Eberron's moons)
     const illum = Math.round((1 - Math.cos(2 * Math.PI * ph)) / 2 * 1e9) / 1e9;
     const idx = mod(Math.round(ph * 8), 8);
-    return { name: moon.name, phase: ph, illum, label: MOON_PHASES[idx][0], icon: MOON_PHASES[idx][1], color: moon.color };
+    return { name: moon.name, phase: ph, illum, label: MOON_PHASES[idx][0], icon: MOON_PHASES[idx][1], color: moon.color, shadow: moon.shadow, hidden: !!moon.hidden };
   }
-  function moons(cal, d, region) { return (cal.moons || []).map(m => moonPhase(m, d, cal, region)); }
+  /** Every moon on day d, in the calendar's order, for working out moonlight. */
+  function allMoons(cal, d, region) { return (cal.moons || []).map(m => moonPhase(m, d, cal, region)); }
+  /** The moons to show on day d. A moon the GM hides reaches a player with no name (unseen): it still gives its
+   * light, so everyone gets the same visibility, but it is never listed. A GM's copy has it, marked hidden. */
+  function moons(cal, d, region) { return (cal.moons || []).filter(m => !m.unseen).map(m => moonPhase(m, d, cal, region)); }
 
   // ---------------------------------------------------------------- holidays
   /** n counts from the start (1 = first); a negative n counts from the end (-1 = last, -2 = second to last). */
@@ -552,6 +593,15 @@
     if (rule.type === 'nth_weekday') return nthWeekdayStart(cal, y, m, rule.weekday, rule.n);
     return null;
   }
+  /** Whether a random-chance holiday comes up on day d: the same answer every time, for everyone, from the rule's seed. */
+  function chanceHit(h, d) {
+    const r = h.rule || {}, pct = clamp(Number(r.percent) || 0, 0, 100);
+    return pct > 0 && rngFor(`chance|${r.seed ?? h.name ?? ''}|${d}`)() * 100 < pct;
+  }
+  /** Whether holiday h begins on day d (the first day of a run of days it is on). */
+  function holidayStartsOn(cal, h, d, all, depth) {
+    return holidayActive(cal, { ...h, rule: { ...h.rule, span: 1 } }, d, all, depth);
+  }
   const optYear = v => (v === '' || v === null || v === undefined || !Number.isFinite(Number(v)) ? null : Math.trunc(Number(v)));
   /**
    * Year limits shared by the repeating rules: from_year / until_year (inclusive), every_years (yearly rules only,
@@ -570,9 +620,31 @@
     const times = optYear(r.times);
     return !(times !== null && times > 0 && index >= times);
   }
-  function holidayActive(cal, h, d) {
+  /** all is the campaign's holidays, which a holiday set relative to another needs to find the other. */
+  function holidayActive(cal, h, d, all, depth = 0) {
     const r = h.rule || {};
     const span = Math.max(1, Number(r.span) || 1);
+    if (r.type === 'sun') {
+      for (let k = 0; k < span; k++) {
+        const s = d - k, y = fromAbs(cal, s).year;
+        if (holidayYearOk(cal, r, y) && sunEvents(cal, y).some(e => e.day === s && e.kind === r.event)) return true;
+      }
+      return false;
+    }
+    if (r.type === 'chance') {
+      for (let k = 0; k < span; k++) if (chanceHit(h, d - k) && holidayYearOk(cal, r, fromAbs(cal, d - k).year, 0)) return true;
+      return false;
+    }
+    if (r.type === 'relative') {
+      // so many days after (or, with a negative offset, before) the day another holiday begins
+      const other = depth < 4 ? (all || []).find(x => x !== h && x.id !== undefined && String(x.id) === String(r.to)) : null;
+      if (!other) return false;
+      for (let k = 0; k < span; k++) {
+        const s = d - k - (Math.trunc(Number(r.offset)) || 0);
+        if (holidayStartsOn(cal, other, s, all, depth + 1) && holidayYearOk(cal, r, fromAbs(cal, d - k).year, 0)) return true;
+      }
+      return false;
+    }
     if (r.type === 'once') { const s = Number(r.abs_day); return d >= s && d < s + span; }
     if (r.type === 'every_n') {
       const s = Number(r.start), iv = Math.max(1, Number(r.interval) || 1);
@@ -599,7 +671,7 @@
     }
     return false;
   }
-  function holidaysOn(cal, holidays, d) { return (holidays || []).filter(h => holidayActive(cal, h, d)); }
+  function holidaysOn(cal, holidays, d) { return (holidays || []).filter(h => holidayActive(cal, h, d, holidays)); }
 
   // ---------------------------------------------------------------- weather
   // day / night: visibility modifier during daylight shifts and the overnight shift.
@@ -1209,9 +1281,19 @@
   function toTempUnit(c, unit, dp = 0) { const f = 10 ** dp; return Math.round(tempDef(unit).from(c) * f) / f; }
   /** A value in the unit -> °C. */
   function fromTempUnit(v, unit) { return tempDef(unit).to(v); }
+  // How a temperature feels, coldest first: [below this many °C, word]. Game tuning, not from a source.
+  const TEMP_WORDS = [[-25, 'Bitter cold'], [-10, 'Freezing'], [0, 'Frosty'], [8, 'Cold'], [14, 'Chilly'], [20, 'Mild'], [26, 'Warm'], [32, 'Hot'], [38, 'Sweltering'], [Infinity, 'Scorching']];
+  function tempWord(c) { return typeof c === 'number' ? TEMP_WORDS.find(([below]) => c < below)[1] : ''; }
+  /**
+   * A temperature for the page. unit is a temperature unit ('C', 'F'…) for the number alone, 'none' for nothing,
+   * 'words' for the word alone ("Hot"), or a unit and ':words' for both ("Hot, 31°C").
+   */
   function fmtTemp(c, unit) {
     if (unit === 'none' || typeof c !== 'number') return '';
-    return `${toTempUnit(c, unit)}${tempDef(unit).sym}`;
+    const [u, words] = String(unit).split(':');
+    if (u === 'words') return tempWord(c);
+    const n = `${toTempUnit(c, u)}${tempDef(u).sym}`;
+    return words === 'words' ? `${tempWord(c)}, ${n}` : n;
   }
   function weatherLabel(w, unit) {
     if (!w) return '';
@@ -1258,7 +1340,7 @@
 
     const def = weather ? (WEATHER[weather.type] || {}) : null;
     if (lighting === 'natural' && moonCap) {
-      const ms = moons(cal, d, region);
+      const ms = allMoons(cal, d, region);
       let light = ms.reduce((s, m, i) => s + m.illum * Number((cal.moons[i].brightness ?? 1)), 0);
       if (def) light *= def.moon ?? 1;
       const bonus = Math.min(moonCap, Math.round(light * 2));
@@ -2719,7 +2801,7 @@
   const Engine = {
     SHIFT_KEYS, SHIFT_ACTIONS, SHIFT_ACTION_GROUPS, addShiftAction, isOnTheMove, VIS_LABELS, WEATHER, WIND, CLIMATES, PRESETS, presetOptions,
     prep, shiftNames, quarterNames, TIME_MODES, timeMode, slotsPerDay, slotHours, slotWord, slotQuarter, slotsFromQuarters, isLeap, monthLeaps, leapTerms, calendarStats, yearNumber, yearFromNumber, cycleList, cyclesOf, yearStart, yearLength, monthLength, fromAbs, toAbs, weekday, weekLength, maxWeekdaysInMonth, ordinal,
-    eraList, eraOf, eraYear, yearLabel, fmtDate, parseDate, fmtShift, addMonths, SEASON_TYPES, season, seasonStarts, monthSeasons, parseClock, fmtClock, sunTimes, sunLight, moons, moonPhase, MOON_PHASES, moonPhaseDay, isRedMoon, redMoonBearing, RED_MOON_POINTS, holidaysOn, holidayActive,
+    eraList, eraOf, eraYear, yearLabel, fmtDate, parseDate, fmtShift, addMonths, SEASON_TYPES, season, seasonStarts, monthSeasons, parseClock, fmtClock, sunTimes, sunLight, moons, allMoons, moonPhase, MOON_PHASES, sunEvents, sunEventsOn, SUN_EVENTS, holidayStartsOn, tempWord, TEMP_WORDS, moonPhaseDay, isRedMoon, redMoonBearing, RED_MOON_POINTS, holidaysOn, holidayActive,
     genWeather, shiftWeather, weatherLabel, WIND_SPEEDS, windSpeed, PRECIP_RATES, precipRate, GROUND_DAYS, GROUND_PRESETS, groundConditions, groundLabel, openAir, withOverrides, outlook, outlookWords, TEMP_UNITS, isImperial, fmtTemp, toTempUnit, fromTempUnit, visibility, climateFor, mod,
     KOPPEN, KOPPEN_GROUPS, KOPPEN_LETTERS, KOPPEN_SEASONS, WET_LABELS, koppenBase, koppenClimate, koppenCode, buildClimate, baselineWeights, describeBaseline,
     tuningDefaults, mergeTuning, tuningChanges, tuningProblem, setTuning, OUTDOOR_WEATHER, GROUND_WET_STEPS, GROUND_SNOW_STEPS,

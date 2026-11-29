@@ -31,7 +31,7 @@
       weekdays: (c.weekdays || []).join(', '),
       months: c.months.map(m => [m.name, m.days, m.leapDays || 0, m.intercalary ? (m.keepWeekday ? 'festival weekday' : 'festival') : '', ruleToText(m.leapRule)].filter((x, i) => i < 3 || x).join(', ')).join('\n'),
       cycles: E.cycleList(c).map(y => [y.name, y.start, ...y.names].join(', ')).join('\n'),
-      moons: (c.moons || []).map(m => [m.name, m.cycle, m.ref || 0, m.brightness ?? 1, m.color || '#e8e4d8', m.erratic ? 'erratic' : '', m.kind === 'red_moon' ? 'red moon' : ''].filter((x, i) => i < 5 || x).join(', ')).join('\n'),
+      moons: (c.moons || []).map(m => [m.name, m.cycle, m.ref || 0, m.brightness ?? 1, m.color || '#e8e4d8', m.erratic ? 'erratic' : '', m.kind === 'red_moon' ? 'red moon' : '', m.hidden ? 'hidden' : '', m.shadow ? `shadow ${m.shadow}` : ''].filter((x, i) => i < 5 || x).join(', ')).join('\n'),
       shiftNames: E.quarterNames({ ...c, timeMode: 'shifts4' }).join(', '),
       eras: (c.eras || []).map(e => [e.name, e.abbr || '', e.start || 0, e.restart ? 'restart' : e.before ? 'before' : ''].filter((x, i) => i < 3 || x).join(', ')).join('\n'),
     };
@@ -66,6 +66,9 @@
     // both are off unless ticked, and a calendar without them keeps no key for either
     if (v.week_reset && c.weekdays.length) c.weekReset = true; else delete c.weekReset;
     if (v.no_year_zero) c.noYearZero = true; else delete c.noYearZero;
+    if (v.season_tint) c.seasonTint = true; else delete c.seasonTint;
+    if (v.month_numbers) c.monthNumbers = true; else delete c.monthNumbers;
+    if (v.day_of_year) c.dayOfYear = true; else delete c.dayOfYear;
     c.cycles = lines(v.cycles || '').map(([name, start, ...names]) => {
       names = names.filter(Boolean);
       if (start === undefined || start === '' || !Number.isFinite(Number(start))) throw new Error(`Cycle "${name}" needs a first year after its name, like "${name}, 1, Rat, Ox, Tiger".`);
@@ -75,7 +78,10 @@
     if (!c.cycles.length) delete c.cycles;
     // after the color, "erratic" wobbles the cycle and "red moon" makes it Glorantha's Red Moon (phases by weekday and region)
     c.moons = lines(v.moons).map(([name, cycle, ref, bright, color, ...flags]) => ({ name, cycle: Number(cycle) || 28, ref: Number(ref) || 0, brightness: bright === undefined ? 1 : Number(bright), color: color || '#e8e4d8',
-      erratic: flags.some(f => /err/i.test(f)), ...(flags.some(f => /red\s*moon/i.test(f)) ? { kind: 'red_moon' } : {}) }));
+      erratic: flags.some(f => /err/i.test(f)), ...(flags.some(f => /red\s*moon/i.test(f)) ? { kind: 'red_moon' } : {}),
+      // "hidden" keeps the moon from players; "shadow #223344" colours its dark side
+      ...(flags.some(f => /^hidden$/i.test(f)) ? { hidden: true } : {}),
+      ...(flags.map(f => /^shadow\s+(#[0-9a-f]{6})$/i.exec(f)).filter(Boolean).slice(0, 1).map(m => ({ shadow: m[1].toLowerCase() }))[0] || {}) }));
     c.shiftNames = v.shiftNames.split(',').map(x => x.trim()).slice(0, 4);
     c.eras = lines(v.eras).map(([name, abbr, start, kind]) => {
       if (!Number.isFinite(Number(start)) || start === undefined || start === '') throw new Error(`Era "${name}" needs a first year`);

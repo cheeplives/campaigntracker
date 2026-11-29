@@ -143,3 +143,36 @@ test("Settings: the calendar editor shows the figures, and the calendar shows th
   await expect(page.locator(".ymonth")).toHaveCount(3);
   expectNoErrors(errors);
 });
+
+test("numbered months and days of the year, and the calendar prints on its own", async ({ page, browser }) => {
+  const errors = watchErrors(page);
+  const gm = person("Sorrel");
+  await signIn(page, gm);
+  await approve(browser, gm.email);
+  const cid = await makeCampaign(page, `Numbers ${gm.id}`);
+  await page.goto(`./#/c/${cid}/settings/calendar`);
+  await page.locator('input[name="month_numbers"]').check();
+  await page.locator('input[name="day_of_year"]').check();
+  await page.getByRole("button", { name: "Save calendar" }).click();
+  await expect(page.getByText("Calendar saved")).toBeVisible();
+
+  await page.goto(`./#/c/${cid}/calendar`);
+  await page.getByRole("button", { name: "Month", exact: true }).click();
+  await page.getByRole("button", { name: "▶" }).click();
+  await expect(page.locator(".calbar h2")).toHaveText("2. Secondmonth 1");
+  // the 5th of the second month is day 35 of the year
+  await expect(page.locator('a.daycell[href$="/day/34"] .dc-doy')).toHaveText("35");
+
+  // Print leaves the title and the days: the tabs, the campaign bar and the buttons are not printed
+  await page.evaluate(() => { window.print = () => { window.printed = document.body.classList.contains("print-calendar"); window.dispatchEvent(new Event("afterprint")); }; });
+  await page.getByRole("button", { name: "Print", exact: true }).click();
+  expect(await page.evaluate(() => window.printed)).toBe(true);
+  await expect(page.locator("body")).not.toHaveClass(/print-calendar/);
+  await page.emulateMedia({ media: "print" });
+  await page.evaluate(() => document.body.classList.add("print-calendar"));
+  await expect(page.locator(".calbar h2")).toBeVisible();
+  await expect(page.locator('a.daycell[href$="/day/34"]')).toBeVisible();
+  for (const hidden of ["nav.tabs", ".nowbar", ".topbar", ".calbar .seg"]) await expect(page.locator(hidden).first()).toBeHidden();
+  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT, fullPage: true });
+  expectNoErrors(errors);
+});
