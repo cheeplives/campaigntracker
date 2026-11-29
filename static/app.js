@@ -1330,6 +1330,13 @@
         toast(`Imported ${r.calendar.name || 'the calendar'}${r.holidays.length ? ` and ${r.holidays.length} holiday${r.holidays.length === 1 ? '' : 's'}` : ''}`);
       } catch (err) { toast(err.message, true); }
     }, 'small', 'Start from a calendar exported from another campaign (Settings → Tools → Export calendar), with its holidays and the date it had reached');
+    const randomBtn = btn('Roll a random calendar', () => {
+      presets.random = E.randomCalendar(Math.floor(Math.random() * 1e9));
+      presetSel.querySelector('option[value=random]')?.remove();
+      presetSel.append(el('option', { value: 'random' }, presets.random.label));
+      presetSel.value = 'random';
+      presetSel.dispatchEvent(new Event('change'));
+    }, 'small', 'Make up a calendar: months, a week, seasons and moons with invented names. Press again for another. Everything can be changed afterwards in Settings');
     const startWrap = el('div');
     // the Custom preset's months, set on this form: how many there are and each one's length
     let customMonths = E.PRESETS.custom.calendar.months.map(m => ({ ...m }));
@@ -1468,7 +1475,7 @@
       field('Description', el('textarea', { name: 'description', rows: 2 })),
       field('Calendar preset', presetSel, 'Every preset can be fully customized afterwards (Settings tab).',
         'Sets the months, weekdays, moons, seasons, starting regions and holidays. Pick the closest one and edit it later, or import a calendar exported from another campaign.'),
-      el('div', { class: 'row' }, importBtn),
+      el('div', { class: 'row' }, importBtn, randomBtn),
       monthsWrap, startWrap,
       field('Time tracking', modeSel, 'You can change this later on the Settings tab.',
         'How each day is split. Four shifts: Dawn, Midday, Dusk and Overnight, about six hours each. Two shifts: Day and Night. Hours: every hour of the day from midnight, like a normal calendar. Weather, light and visibility follow the time of day in every mode, and the travel planner counts in the same steps.'),

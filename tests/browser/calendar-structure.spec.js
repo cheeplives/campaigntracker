@@ -176,3 +176,42 @@ test("numbered months and days of the year, and the calendar prints on its own",
   if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT, fullPage: true });
   expectNoErrors(errors);
 });
+
+test("a random calendar: the same seed gives the same one, and every one works as a calendar", () => {
+  expect(Engine.randomCalendar(7)).toEqual(Engine.randomCalendar(7));
+  expect(Engine.randomCalendar(7).calendar.months).not.toEqual(Engine.randomCalendar(8).calendar.months);
+  for (let seed = 0; seed < 200; seed++) {
+    const p = Engine.randomCalendar(seed), c = fresh(p.calendar);
+    expect(c.months.length).toBeGreaterThanOrEqual(8);
+    expect(new Set([...c.months.map(m => m.name), ...c.weekdays, ...c.moons.map(m => m.name)]).size).toBe(c.months.length + c.weekdays.length + c.moons.length);
+    const d = Engine.toAbs(c, p.start.year, p.start.month, p.start.day);
+    expect(Engine.fromAbs(c, d)).toMatchObject({ year: p.start.year, month: 0, day: 1 });
+    expect(Engine.season(c, d).name).toBeTruthy();
+    expect(Engine.sunEvents(c, p.start.year).map(e => e.kind).sort()).toEqual(["equinox_falling", "equinox_rising", "longest", "shortest"]);
+  }
+});
+
+test("the new-campaign form rolls a random calendar and starts a campaign on it", async ({ page, browser }) => {
+  const errors = watchErrors(page);
+  const gm = person("Tansy");
+  await signIn(page, gm);
+  await approve(browser, gm.email);
+  await page.goto("./#/new");
+  await page.getByRole("button", { name: "Roll a random calendar" }).click();
+  const sel = page.locator("select[name=preset]");
+  await expect(sel.locator("option:checked")).toHaveText(/^Random: .+ Reckoning$/);
+  const first = await sel.locator("option:checked").textContent();
+  // again rolls another, and keeps only the one option
+  await page.getByRole("button", { name: "Roll a random calendar" }).click();
+  await expect(sel.locator("option[value=random]")).toHaveCount(1);
+  const label = await sel.locator("option:checked").textContent();
+  await page.locator("input[name=name]").fill(`Random ${gm.id}`);
+  await page.getByRole("button", { name: "Create", exact: true }).click();
+  await expect(page).toHaveURL(/#\/c\/\d+/);
+  const cid = Number(/#\/c\/(\d+)/.exec(page.url())[1]);
+  const { json } = await api(page, "campaign", undefined, cid);
+  expect(`Random: ${json.campaign.calendar.name}`).toBe(label);
+  expect(json.campaign.calendar.moons.length).toBeGreaterThan(0);
+  expect(first).toMatch(/Reckoning/);
+  expectNoErrors(errors);
+});

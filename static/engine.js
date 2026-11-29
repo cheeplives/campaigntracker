@@ -2007,6 +2007,45 @@
   }
 
   /** The presets as [key, label] rows for a drop-down: alphabetical by label, with Custom last. */
+  // ---------------------------------------------------------------- a random calendar
+  const NAME_STARTS = ['Al', 'Bel', 'Cor', 'Dur', 'El', 'Fen', 'Gal', 'Har', 'Il', 'Jor', 'Kel', 'Lun', 'Mar', 'Nor', 'Or', 'Pel', 'Quel', 'Ras', 'Sol', 'Tor', 'Ul', 'Var', 'Wen', 'Yl', 'Zan'];
+  const NAME_MIDS = ['a', 'e', 'i', 'o', 'u', 'ae', 'ia', 'en', 'ar', 'il', 'or', ''];
+  const NAME_ENDS = ['dor', 'mir', 'neth', 'ras', 'tide', 'vane', 'wyn', 'this', 'mont', 'gard', 'len', 'rien', 'os', 'ath', 'ember'];
+  /**
+   * A made-up calendar in the shape of a preset ({ label, calendar, start, regions, holidays, settings }): eight to
+   * fourteen months of about the same length, a week of five to ten days, four seasons with sunrise and sunset, one to
+   * three moons and sometimes a leap day. The same seed always gives the same calendar. The names are built from the
+   * syllables above, which are the app's own.
+   */
+  function randomCalendar(seed) {
+    const r = rngFor(`random-calendar|${seed}`), int = (lo, hi) => lo + Math.floor(r() * (hi - lo + 1)), pick = a => a[Math.floor(r() * a.length)];
+    const used = new Set();
+    const name = end => {
+      for (let i = 0; i < 50; i++) {
+        const n = pick(NAME_STARTS) + pick(NAME_MIDS) + (end ?? pick(NAME_ENDS));
+        if (!used.has(n)) { used.add(n); return n; }
+      }
+      return `Name ${used.size + 1}`;
+    };
+    const monthCount = int(8, 14), base = int(24, 36), even = r() < 0.5;
+    const months = Array.from({ length: monthCount }, () => ({ name: name(), days: even ? base : base + int(-2, 2) }));
+    const leap = r() < 0.4 ? { every: int(3, 8), skip: 0, unskip: 0 } : null;
+    if (leap) months[int(0, monthCount - 1)].leapDays = 1;
+    const weekdays = Array.from({ length: int(5, 10) }, () => name('day'));
+    const q = monthCount / 4, at = i => Math.min(monthCount - 1, Math.round(i * q + q / 2));
+    const seasons = [['Spring', 'spring', '06:00', '18:00'], ['Summer', 'summer', '04:30', '19:30'], ['Autumn', 'autumn', '06:00', '18:00'], ['Winter', 'winter', '07:30', '16:30']]
+      .map(([n, type, sunrise, sunset], i) => ({ name: n, type, month: at(i), day: 1, sunrise, sunset }));
+    const moonColors = ['#e8e4d8', '#c8513a', '#7fa8d9', '#9fd0a0', '#d9c26a'];
+    const moons = Array.from({ length: int(1, 3) }, (_, i) => ({ name: name(), cycle: int(9, 45), ref: int(0, 40), brightness: i ? 0.5 : 1, color: moonColors[i ? int(1, moonColors.length - 1) : 0] }));
+    const year = int(100, 2400);
+    const calendar = { name: `${name('')} Reckoning`, epochYear: 1, yearSuffix: (pick(NAME_STARTS)[0] + 'R').toUpperCase(), weekdayOffset: 0, lighting: 'natural',
+      weekdays, months, leap, seasons, moons, shiftNames: DEFAULT_SHIFT_NAMES };
+    return { label: `Random: ${calendar.name}`, calendar, start: { year, month: 0, day: 1 },
+      regions: [{ name: 'Home region', current: true, settings: { climate: 'temperate', hemisphere: 'north', lighting: 'natural', terrain_mod: 0 } }],
+      holidays: [{ name: `${months[0].name} Day`, color: '#b8860b', rule: { type: 'fixed', month: 0, day: 1, span: 1 }, description: 'The first day of the year.' }],
+      settings: { genre: 'fantasy', time_unit: 'day', units: 'metric' } };
+  }
+
   const presetOptions = () => Object.entries(PRESETS).map(([k, p]) => [k, p.label])
     .sort((a, b) => (a[0] === 'custom') - (b[0] === 'custom') || a[1].localeCompare(b[1]));
   const PRESETS = {
@@ -2801,7 +2840,7 @@
   const Engine = {
     SHIFT_KEYS, SHIFT_ACTIONS, SHIFT_ACTION_GROUPS, addShiftAction, isOnTheMove, VIS_LABELS, WEATHER, WIND, CLIMATES, PRESETS, presetOptions,
     prep, shiftNames, quarterNames, TIME_MODES, timeMode, slotsPerDay, slotHours, slotWord, slotQuarter, slotsFromQuarters, isLeap, monthLeaps, leapTerms, calendarStats, yearNumber, yearFromNumber, cycleList, cyclesOf, yearStart, yearLength, monthLength, fromAbs, toAbs, weekday, weekLength, maxWeekdaysInMonth, ordinal,
-    eraList, eraOf, eraYear, yearLabel, fmtDate, parseDate, fmtShift, addMonths, SEASON_TYPES, season, seasonStarts, monthSeasons, parseClock, fmtClock, sunTimes, sunLight, moons, allMoons, moonPhase, MOON_PHASES, sunEvents, sunEventsOn, SUN_EVENTS, holidayStartsOn, tempWord, TEMP_WORDS, moonPhaseDay, isRedMoon, redMoonBearing, RED_MOON_POINTS, holidaysOn, holidayActive,
+    eraList, eraOf, eraYear, yearLabel, fmtDate, parseDate, fmtShift, addMonths, SEASON_TYPES, season, seasonStarts, monthSeasons, parseClock, fmtClock, sunTimes, sunLight, moons, allMoons, moonPhase, MOON_PHASES, sunEvents, sunEventsOn, SUN_EVENTS, holidayStartsOn, randomCalendar, tempWord, TEMP_WORDS, moonPhaseDay, isRedMoon, redMoonBearing, RED_MOON_POINTS, holidaysOn, holidayActive,
     genWeather, shiftWeather, weatherLabel, WIND_SPEEDS, windSpeed, PRECIP_RATES, precipRate, GROUND_DAYS, GROUND_PRESETS, groundConditions, groundLabel, openAir, withOverrides, outlook, outlookWords, TEMP_UNITS, isImperial, fmtTemp, toTempUnit, fromTempUnit, visibility, climateFor, mod,
     KOPPEN, KOPPEN_GROUPS, KOPPEN_LETTERS, KOPPEN_SEASONS, WET_LABELS, koppenBase, koppenClimate, koppenCode, buildClimate, baselineWeights, describeBaseline,
     tuningDefaults, mergeTuning, tuningChanges, tuningProblem, setTuning, OUTDOOR_WEATHER, GROUND_WET_STEPS, GROUND_SNOW_STEPS,
