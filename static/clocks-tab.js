@@ -105,7 +105,7 @@
       hideTip();
       return new Promise(resolve => {
         const name = el('input', { maxlength: 120, value: c.name || '', required: true, placeholder: 'e.g. The cult finishes the ritual' });
-        const desc = el('textarea', { rows: 3, maxlength: 1000, placeholder: 'What happens when it fills, and what moves it' }, c.description || '');
+        const desc = el('textarea', { 'data-mention': true, rows: 3, maxlength: 1000, placeholder: 'What happens when it fills, and what moves it' }, c.description || '');
         const segs = el('input', { type: 'number', min: 2, max: 24, value: c.segments || 4, 'aria-label': 'Segments', class: 'clock-num' });
         const quick = el('div', { class: 'seg' }, SIZES.map(nn => btn(String(nn), () => { segs.value = nn; sync(); }, '', `${nn} segments`)));
         const filled = el('input', { type: 'number', min: 0, max: 24, value: c.filled ?? 0, 'aria-label': 'Filled', class: 'clock-num' });

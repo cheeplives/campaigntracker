@@ -505,6 +505,8 @@ button.daybox-toggle { background: none; border: 0; padding: 2px 4px 2px 0; colo
 .rt-mentions { position: absolute; z-index: 6; min-width: 220px; max-width: 320px; margin: 0; padding: 4px 0; list-style: none; background: var(--panel);
   border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 8px 20px -10px rgb(0 0 0 / .5); font-family: var(--body); }
 .rt-mentions li { padding: 5px 10px; cursor: pointer; }
+/* the list for a plain box hangs in the page (or its dialog), above menus, peeks and the map */
+.rt-mentions-float { z-index: 1200; }
 .rt-mentions li.on, .rt-mentions li:hover { background: var(--accent); color: var(--on-accent); }
 .rt-mentions li.on .muted, .rt-mentions li:hover .muted { color: inherit; }
 .rt-editor { border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); position: relative; }

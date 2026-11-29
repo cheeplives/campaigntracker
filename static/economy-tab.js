@@ -601,7 +601,7 @@
       const who = select([['', 'The party'], ...D.characters.map(c => [c.id, c.name])], f.character?.id ?? '');
       const other = el('input', { value: f.other_name || '', maxlength: 200, list: 'econ-names', placeholder: 'A person or a group', autocomplete: 'off' });
       const size = pick('Size', X.SIZES, f.size || 1);
-      const desc = el('textarea', { rows: 2, maxlength: 500, placeholder: 'What it was for' }, f.description || '');
+      const desc = el('textarea', { 'data-mention': true, rows: 2, maxlength: 500, placeholder: 'What it was for' }, f.description || '');
       const since = dayBox(f.since_day ?? today());
       const secret = gm() ? el('input', { type: 'checkbox', checked: !!f.is_secret }) : null;
       return formDialog(f.id ? 'Edit favour' : 'New favour', [

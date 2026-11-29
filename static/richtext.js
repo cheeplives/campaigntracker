@@ -354,7 +354,7 @@ const RichText = (() => {
       keys[ev.key]();
       return true;
     }
-    return { show: () => { pick = 0; show(); }, refresh: () => { if (at >= 0) show(); }, close, keydown };
+    return { show: () => { pick = 0; show(); }, refresh: () => { if (at >= 0) show(); }, close, keydown, remove: () => box.remove() };
   }
   /** The @ list in a Quill editor. */
   function mentionPicker(quill, node, m) {
@@ -391,5 +391,63 @@ const RichText = (() => {
     return { keydown: ev => list.keydown(ev), close: list.close };
   }
 
-  return { render, view, toMarkdown, editor, load, safeHref, split, inputMentions };
+  /** Where the caret at index i sits inside a plain box, in the box's own coordinates (below the line it is on). A hidden
+   * copy of the box with the same type and width lays the text out the same way, with a marker at i. */
+  function caretAt(box, i) {
+    const cs = getComputedStyle(box), copy = document.createElement('div'), mark = document.createElement('span');
+    for (const p of ['fontFamily', 'fontSize', 'fontWeight', 'fontStyle', 'letterSpacing', 'wordSpacing', 'lineHeight', 'textTransform',
+      'textIndent', 'tabSize', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'borderTopWidth', 'borderRightWidth',
+      'borderBottomWidth', 'borderLeftWidth']) copy.style[p] = cs[p];
+    const area = box.tagName === 'TEXTAREA';
+    Object.assign(copy.style, { position: 'absolute', visibility: 'hidden', top: '0', left: '-9999px', boxSizing: 'border-box',
+      borderStyle: 'solid', width: `${box.offsetWidth}px`, whiteSpace: area ? 'pre-wrap' : 'pre', overflowWrap: area ? 'break-word' : 'normal' });
+    copy.textContent = box.value.slice(0, i);
+    mark.textContent = '​';
+    copy.append(mark);
+    document.body.append(copy);
+    const at = { top: mark.offsetTop + mark.offsetHeight - box.scrollTop, left: Math.min(mark.offsetLeft - box.scrollLeft, box.clientWidth) };
+    copy.remove();
+    return at;
+  }
+  /** The @ list in every plain box (a textarea or a text input) marked data-mention, wherever it is on the page: one
+   * listener for the whole app, so a box only needs the attribute. getM() → { list, create } for the campaign open now,
+   * or null for none. The list hangs in the box's dialog, or in the page, under the caret. */
+  function plainMentions(getM) {
+    let cur = null;
+    document.addEventListener('focusin', ev => {
+      const box = ev.target;
+      if (!(box instanceof HTMLTextAreaElement || box instanceof HTMLInputElement) || !box.hasAttribute('data-mention')) return;
+      if (box.disabled || box.readOnly || cur?.box === box) return;
+      const m = getM();
+      if (!m) return;
+      cur?.done();
+      const holder = box.closest('dialog') || document.body, page = holder === document.body, off = new AbortController();
+      const list = mentionList({
+        caret: () => (box.selectionStart === box.selectionEnd ? box.selectionStart : null),
+        textBefore: (i, n) => box.value.slice(Math.max(0, i - n), i),
+        replace: (start, end, text) => {
+          box.value = box.value.slice(0, start) + text + box.value.slice(end);
+          box.setSelectionRange(start + text.length, start + text.length);
+          box.focus();
+          box.dispatchEvent(new Event('input', { bubbles: true }));   // so a box that saves as you type saves the name too
+        },
+        anchor: where => {
+          const c = caretAt(box, where), b = box.getBoundingClientRect();
+          const h = (page ? document.documentElement : holder).getBoundingClientRect();
+          const top = b.top - h.top + c.top + 4 + (page ? 0 : holder.scrollTop - holder.clientTop);
+          const left = b.left - h.left + c.left + (page ? 0 : holder.scrollLeft - holder.clientLeft);
+          return { top, left };
+        },
+      }, holder, m);
+      holder.lastElementChild.classList.add('rt-mentions-float');
+      const done = () => { off.abort(); list.remove(); if (cur?.box === box) cur = null; };
+      box.addEventListener('input', () => list.show(), { signal: off.signal });
+      box.addEventListener('blur', done, { signal: off.signal });
+      // ahead of the box's own keys (Enter to save, Tab to indent) while the list is open
+      box.addEventListener('keydown', e => { if (list.keydown(e)) e.stopImmediatePropagation(); }, { capture: true, signal: off.signal });
+      cur = { box, done };
+    });
+  }
+
+  return { render, view, toMarkdown, editor, load, safeHref, split, inputMentions, plainMentions };
 })();
