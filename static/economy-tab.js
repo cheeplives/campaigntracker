@@ -1,5 +1,7 @@
 /* economy-tab.js — the Economy tab (under World): how the campaign pays for things, and what that comes to.
  *
+ * It also gives an Encyclopedia entry's page and a character's sheet their Favours box (favoursBox).
+ *
  * Four halves. Price book: what things cost in coins, barter, wealth or a favour, where the party is, with the
  * shifts that change prices by region and "Can the party afford it?". Ledger: what the party gained, spent, owed
  * and repaid, by in-game day, with its funds, trade goods, wealth and regular costs down the side. Favours: who owes
@@ -22,7 +24,7 @@
     const day = d => E.fmtDate(cal(), d, { noWeekday: true });
     const levels = () => D.config.wealth?.levels || [];
     const levelWord = n => (n === null || n === undefined ? '' : `${n} ${levels()[n] || ''}`.trim());
-    const st = { find: '', category: '', region: undefined, picked: null, allShifts: false, kind: 'all', step: 1 };
+    const st = { find: '', category: '', region: undefined, picked: null, allShifts: false, kind: 'all', whose: 'all', step: 1 };
     let D = null;                    // what the 'economy' action answered
     let redraw = () => {};           // draws the half that is open again, from D
 
@@ -204,7 +206,7 @@
     function setupBook() {
       return el('section', { class: 'card' }, el('h3', {}, 'Price book'),
         el('p', {}, `The price book has ${D.items.length} ${D.items.length === 1 ? 'item' : 'items'}. Add more one at a time on the Price book tab, or upload a list.`),
-        el('p', { class: 'small muted' }, 'A list is a CSV file, which any spreadsheet program saves. Its first row names the columns: Name, Category, Coins, Barter, Wealth, Favour, Availability, Notes, Secret. Only Name is needed, and the order doesn\'t matter. An item already in the book takes the row\'s prices. Download the file below to see the columns filled in.'),
+        el('p', { class: 'small muted' }, 'A list is an Excel file (.xlsx) or a CSV file, which any spreadsheet program saves. Its first row names the columns: Name, Category, Coins, Barter, Wealth, Favour, Availability, Notes, Secret. Only Name is needed, and the order doesn\'t matter. An item already in the book takes the row\'s prices. Download the file below to see the columns filled in.'),
         el('div', { class: 'row card-foot econ-foot' }, btn('Back', () => { st.step = 2; redraw(); }), uploadButton(), downloadButton(),
           el('a', { class: 'button primary', href: href('') }, 'Open the price book')));
     }
@@ -213,15 +215,20 @@
       document.body.append(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
     }, '', 'The price book as a CSV file, to fill in with a spreadsheet program and upload again');
-    /** Upload a price book…: pick a CSV file, see what was read, then add it. */
+    /** Upload a price book…: pick an Excel or CSV file, see what was read, then add it. */
     function uploadButton() {
-      const file = el('input', { type: 'file', accept: '.csv,.tsv,.txt,text/csv,text/plain', class: 'visually-hidden', 'aria-label': 'Price book file', tabindex: '-1' });
+      const file = el('input', { type: 'file', accept: '.xlsx,.csv,.tsv,.txt,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', class: 'visually-hidden', 'aria-label': 'Price book file', tabindex: '-1' });
       file.addEventListener('change', busy(null, async () => {
         const f = file.files[0];
         file.value = '';
         if (!f) return;
         if (f.size > 2_000_000) { toast('That file is too big for a price book (2 MB at most)', true); return; }
-        const read = X.itemsFromRows(D.config, X.parseCSV(await f.text()));
+        if (/\.(xls|ods|numbers)$/i.test(f.name)) { await ctx.alertDialog('That kind of spreadsheet can\'t be read here. Save it as Excel (.xlsx) or CSV and upload that.', { title: 'Nothing to add' }); return; }
+        const bytes = new Uint8Array(await f.arrayBuffer());
+        let rows;
+        try { rows = X.isXlsx(f.name, bytes) ? await X.rowsFromXlsx(bytes) : X.parseCSV(new TextDecoder('utf-8').decode(bytes)); }
+        catch (e) { await ctx.alertDialog(e.message, { title: 'Nothing to add' }); return; }
+        const read = X.itemsFromRows(D.config, rows);
         if (!read.items.length) { await ctx.alertDialog(read.skipped[0]?.why || 'No items were found in that file.', { title: 'Nothing to add' }); return; }
         if (read.items.length > 2000) { toast('At most 2000 rows at a time', true); return; }
         const known = new Set(D.items.map(i => i.name.toLowerCase()));
@@ -238,7 +245,7 @@
         toast(`${went.added} added, ${went.changed} changed`);
         redraw();
       }));
-      return el('span', { class: 'econ-upload' }, file, btn('Upload a price book…', () => file.click(), '', 'Add items from a CSV file saved from a spreadsheet'));
+      return el('span', { class: 'econ-upload' }, file, btn('Upload a price book…', () => file.click(), '', 'Add items from a spreadsheet: an Excel (.xlsx) or CSV file'));
     }
 
     // ------------------------------------------------------------ Price book
@@ -416,7 +423,26 @@
     }
 
     // ------------------------------------------------------------ Ledger
-    let entries = [], more = false;
+    let entries = [], more = false, sessions = [];
+    const personalOf = id => (D.personal || []).filter(f => f.character_id === id);
+    /** Delete a ledger line: put back what it changed as well, or only take the line out. */
+    function deleteDialog(e) {
+      const what = e.kind === 'coins' ? `${X.fmtNum(Math.abs(e.amount))} ${coinShort(e.unit)} ${e.amount < 0 ? 'goes back on' : 'comes off'} ${e.personal ? `${e.character?.name || 'the character'}'s Personal Funds` : 'Party Funds'}`
+        : e.kind === 'goods' ? `${X.fmtNum(Math.abs(e.amount))} ${e.unit} ${e.amount < 0 ? 'goes back into' : 'comes out of'} Gear and Loot`
+          : e.kind === 'wealth' ? (e.amount === null ? 'the wealth level is unset again' : `the wealth level goes back to ${levelWord(e.level_after - e.amount)}`) : '';
+      const how = e.can_undo ? pick('What to do', [['undo', 'Put it back as well', `The line goes, and ${what}`], ['line', 'Only take the line out', 'What it changed stays as it is now']], 'undo') : null;
+      const gone = !e.can_undo && (e.kind === 'coins' || e.kind === 'goods');
+      return formDialog('Delete this ledger entry?', [
+        el('p', {}, el('strong', {}, amountText(e)), e.description ? ` ${e.description}` : ''),
+        how ? el('div', { class: 'field' }, el('span', { class: 'lbl' }, 'What to do'), how) : null,
+        how ? el('p', { class: 'small muted econ-undo-what' }, `Putting it back: ${what}.`) : null,
+        gone ? el('p', { class: 'small muted' }, 'The funds line or gear row it changed is gone, so only the line can be taken out.') : null,
+      ], { ok: 'Delete entry', cls: 'econ-delete' }, async () => {
+        const r = await post('economy_entry_delete', { id: e.id, undo: how?.value() === 'undo' }, S.camp.id);
+        toast(r.undone ? 'Entry deleted and put back' : 'Entry deleted');
+        return r;
+      });
+    }
     const coinShort = unit => { const u = X.coinNamed(D.config, unit); return u ? (u.abbr || unit) : unit; };
     function amountText(e) {
       const sign = e.amount === null ? '' : e.amount < 0 ? '− ' : '+ ';
@@ -432,12 +458,18 @@
       const kind = pick('Kind', kinds, pre.kind || 'coins');
       const dir = pick('Gained or spent', [['in', 'Gained'], ['out', 'Spent']], pre.spent ? 'out' : (pre.kind ? 'in' : 'out'));
       const amount = el('input', { value: pre.amount ?? '', inputmode: 'decimal', autocomplete: 'off', placeholder: '0' });
-      const fund = select([...D.funds.map(f => [f.id, `${f.currency}${f.location ? ` · ${f.location}` : ''} (${X.fmtNum(f.amount)})`]), ['', 'Not on Party Funds']], pre.fund_id ?? (D.funds[0]?.id ?? ''));
+      const fundWords = f => `${f.currency}${f.location ? ` · ${f.location}` : ''} (${X.fmtNum(f.amount)})`;
+      const picked = pre.fund_id ?? (D.funds[0]?.id ?? '');
+      const opt = f => el('option', { value: f.id, selected: f.id === picked }, fundWords(f));
+      // the party's lines, then the Personal Funds of each character this member may change
+      const fund = el('select', {}, D.funds.length ? el('optgroup', { label: 'Party Funds' }, D.funds.map(opt)) : null,
+        D.characters.filter(c => personalOf(c.id).length).map(c => el('optgroup', { label: `${c.name}'s Personal Funds` }, personalOf(c.id).map(opt))),
+        el('option', { value: '', selected: picked === '' }, 'Not on a funds line'));
       const unit = el('input', { maxlength: 60, placeholder: 'e.g. Gold crowns', value: '' });
       const good = select(X.tradeGoods(D.config).map(g => [g.name, g.name]), pre.unit || D.config.barter?.unit || '');
       const desc = el('input', { value: pre.description || '', maxlength: 500, placeholder: 'What it was for' });
       const when = dayBox(pre.abs_day ?? today());
-      const fAmount = field('Amount', amount), fFund = field('Party Funds line', fund, 'The line it comes off or goes on'), fUnit = field('Currency', unit),
+      const fAmount = field('Amount', amount), fFund = field('Funds line', fund, D.personal.length ? 'The line it comes off or goes on. A character\'s own line is seen by its player and the GM only' : 'The line it comes off or goes on'), fUnit = field('Currency', unit),
         fGood = field('Trade good', good, 'Counted in Gear and Loot'), fDir = el('div', { class: 'field' }, el('span', { class: 'lbl' }, 'Gained or spent'), dir);
       const sync = () => {
         const k = kind.value();
@@ -540,6 +572,10 @@
           : el('p', { class: 'muted small' }, 'No funds yet.'),
         on('coins') && D.funds.length ? el('div', { class: 'ledger-total' }, el('span', { class: 'muted' }, 'Coins in all'), el('strong', {}, X.fmtCoins(D.config, coins.total))) : null,
         el('div', { class: 'row card-foot' }, el('a', { class: 'button small', href: `#/c/${S.camp.id}/holdings`, 'data-tip': 'Add a line or change one on Party → Holdings. An amount changed there goes in the ledger too' }, 'Edit on Holdings')))];
+      const mine = D.characters.filter(c => personalOf(c.id).length);
+      if (mine.length) cards.push(el('section', { class: 'card econ-personal' }, el('h3', {}, 'Personal funds', tip('Each character\'s own money, from the Holdings page of its sheet. You see the characters you may change; their lines in the ledger are seen by their player and the GM only.')),
+        mine.map(c => el('div', { class: 'econ-person', 'data-character': c.id }, el('a', { href: `#/c/${S.camp.id}/characters/${c.id}`, 'data-tip': `Open ${c.name}'s sheet` }, c.name),
+          personalOf(c.id).map(f => el('div', { class: 'econ-fund' }, el('span', {}, f.currency, f.location ? el('span', { class: 'muted small' }, ` · ${f.location}`) : null), el('strong', {}, X.fmtNum(f.amount))))))));
       if (on('barter')) {
         const g = X.partyGoods(D.config, D.gear);
         cards.push(el('section', { class: 'card econ-goods' }, el('h3', {}, 'Trade goods'),
@@ -568,20 +604,33 @@
     function ledgerPage() {
       const kinds = [['all', 'All'], ['coins', 'Coins'], on('barter') ? ['goods', 'Goods'] : null, on('wealth') ? ['wealth', 'Wealth'] : null, on('favours') ? ['favour', 'Favours'] : null, ['note', 'Notes']].filter(Boolean);
       const seg = el('span', { class: 'seg', role: 'group', 'aria-label': 'Show' }, kinds.map(([k, l]) => el('button', { type: 'button', class: 'small' + (st.kind === k ? ' on' : ''), 'aria-pressed': String(st.kind === k), onclick: () => { st.kind = k; redraw(); } }, l)));
-      const shown = entries.filter(e => st.kind === 'all' || e.kind === st.kind);
+      // whose: everything, the party's own lines, or one character's (its money, wealth and favours)
+      const people = D.characters.filter(c => entries.some(e => e.character?.id === c.id));
+      if (st.whose !== 'all' && st.whose !== 'party' && !people.some(c => String(c.id) === st.whose)) st.whose = 'all';
+      const whose = people.length ? select([['all', 'Everyone'], ['party', 'The party'], ...people.map(c => [String(c.id), c.name])], st.whose, { 'aria-label': 'Whose' }) : null;
+      whose?.addEventListener('change', () => { st.whose = whose.value; redraw(); });
+      const shown = entries.filter(e => (st.kind === 'all' || e.kind === st.kind)
+        && (st.whose === 'all' || (st.whose === 'party' ? !e.character : String(e.character?.id) === st.whose)));
       const list = el('div', { class: 'econ-ledger' });
       let last = null;
       for (const e of shown) {
-        if (e.abs_day !== last) { list.append(el('h4', { class: 'econ-day' }, E.fmtDate(cal(), e.abs_day))); last = e.abs_day; }
+        if (e.abs_day !== last) {
+          const s = X.sessionOn(sessions, e.abs_day);
+          list.append(el('h4', { class: 'econ-day' }, E.fmtDate(cal(), e.abs_day),
+            s ? el('a', { class: 'econ-session', href: `#/c/${S.camp.id}/sessions/${s.id}`, 'data-tip': `Open session ${s.number}${s.title ? `: ${s.title}` : ''}` }, `Session ${s.number}`) : null));
+          last = e.abs_day;
+        }
         list.append(el('div', { class: 'econ-entry' + (e.is_secret ? ' secret' : ''), 'data-entry': e.id },
           el('span', { class: 'econ-amt' + (e.amount !== null && e.amount < 0 && e.kind !== 'wealth' ? ' out' : '') }, amountText(e)),
           el('span', { class: 'econ-what' }, e.description || (e.kind === 'coins' || e.kind === 'goods' ? (e.amount < 0 ? 'Spent' : 'Gained') : ''), e.is_secret ? [' ', secretTag()] : null,
-            el('span', { class: 'econ-where' }, clean([e.character?.name, e.place ? (e.kind === 'coins' ? `Party Funds · ${e.place}` : e.place) : null]).join(' · '))),
+            el('span', { class: 'econ-where' }, clean([e.character?.name, e.kind === 'coins' && (e.personal || e.place) ? clean([e.personal ? 'Personal Funds' : 'Party Funds', e.place]).join(' · ') : e.place || null]).join(' · '))),
           el('span', { class: 'econ-who' }, SOURCES[e.source] || e.author || '',
-            e.mine && canWrite() ? el('button', { type: 'button', class: 'link danger', 'aria-label': `Delete the entry ${amountText(e)} ${e.description}`, 'data-tip': 'Take this line out of the ledger. What it changed stays changed', onclick: busy(null, async () => {
-              if (!await confirmDialog('Take this line out of the ledger? The amount it changed stays as it is now.', { ok: 'Delete', danger: true })) return;
-              await post('economy_entry_delete', { id: e.id }, S.camp.id);
-              entries = entries.filter(x => x.id !== e.id); redraw();
+            e.mine && canWrite() ? el('button', { type: 'button', class: 'link danger', 'aria-label': `Delete the entry ${amountText(e)} ${e.description}`, 'data-tip': e.can_undo ? 'Delete this line, and put back what it changed if you like' : 'Take this line out of the ledger', onclick: busy(null, async () => {
+              const r = await deleteDialog(e);
+              if (!r) return;
+              entries = entries.filter(x => x.id !== e.id);
+              if (r.undone) await load();
+              redraw();
             }) }, '✕') : null)));
       }
       if (!shown.length) list.append(el('p', { class: 'muted' }, entries.length ? 'Nothing of that kind yet.' : 'Nothing in the ledger yet. Add what the party gains and spends with + New entry; an amount changed on Party Funds is noted here too.'));
@@ -590,7 +639,7 @@
         entries = entries.concat(r.entries); more = r.more; redraw();
       }), 'small') : null;
       return el('section', { class: 'econ-page econ-two' },
-        el('section', { class: 'card econ-ledger-card' }, el('div', { class: 'row econ-filters' }, seg), list, earlier ? el('div', { class: 'row' }, earlier) : null),
+        el('section', { class: 'card econ-ledger-card' }, el('div', { class: 'row econ-filters' }, seg, whose ? el('label', { class: 'inline' }, el('span', { class: 'lbl' }, 'Whose'), whose) : null), list, earlier ? el('div', { class: 'row' }, earlier) : null),
         ledgerSide());
     }
 
@@ -672,7 +721,10 @@
     async function viewEconomy(half) {
       const at = HALVES.some(([k]) => k === half) ? half : '';
       await load();
-      if (at === 'ledger') { const r = await api('economy_ledger', { query: { cid: S.camp.id } }); entries = r.entries; more = r.more; }
+      if (at === 'ledger') {
+        const [r, ses] = await Promise.all([api('economy_ledger', { query: { cid: S.camp.id } }), api('sessions', { query: { cid: S.camp.id } }).catch(() => ({ sessions: [] }))]);
+        entries = r.entries; more = r.more; sessions = ses.sessions || [];
+      }
       if (at === 'setup' && !gm()) { location.replace(href('')); return; }
       const page = el('div', { class: 'econ-root' });
       const actions = () => {
@@ -693,7 +745,31 @@
       redraw();
     }
 
-    return { viewEconomy };
+    /** The favours about an Encyclopedia entry ({ entry_id }) or a character ({ character_id }), for the entry's page and
+     * the character's sheet: a box that fills itself in, and stays away when there are none or favours are off. */
+    function favoursBox(about) {
+      const box = el('div', { class: 'econ-favbox', hidden: true });
+      api('economy_favours', { query: { cid: S.camp.id, ...about } }).then(r => {
+        const open = r.favours.filter(f => f.status === 'open'), settled = r.favours.length - open.length;
+        if (!r.on || !r.favours.length) { box.remove(); return; }
+        const side = f => f.character?.name || 'the party';
+        const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
+        const link = (name, to) => (to ? el('a', { href: to }, name) : name);
+        const line = f => el('li', { class: f.is_secret ? 'secret' : '', 'data-favour': f.id }, badge(X.sizeLabel(f.size), f.size === 3 ? 'on' : ''), ' ',
+          f.owed_to_party ? [link(f.other_name, f.entry_id ? `#/c/${S.camp.id}/encyclopedia/${f.entry_id}` : null), ' owes ', side(f)]
+            : [cap(side(f)), ' owes ', link(f.other_name, f.entry_id ? `#/c/${S.camp.id}/encyclopedia/${f.entry_id}` : null)],
+          f.description ? `: ${f.description}` : '', f.is_secret ? [' ', secretTag()] : null,
+          el('span', { class: 'econ-where' }, `Since ${E.fmtDate(cal(), f.since_day, { noWeekday: true })}`));
+        box.replaceChildren(el('h4', {}, 'Favours', tip('Favours owed to or by this one, from the Economy tab. Call one in or settle it there')),
+          open.length ? el('ul', { class: 'econ-favlist' }, open.map(line)) : el('p', { class: 'muted small' }, 'None open.'),
+          el('p', { class: 'small' }, settled ? el('span', { class: 'muted' }, `${settled} settled. `) : null, el('a', { href: `#/c/${S.camp.id}/economy/favours` }, 'Open Favours')));
+        box.hidden = false;
+      }).catch(() => box.remove());
+      return box;
+    }
+    root.EconomyTab.favoursBox = favoursBox;
+
+    return { viewEconomy, favoursBox };
   }
   root.EconomyTab = { make };
 })(typeof window !== 'undefined' ? window : globalThis);

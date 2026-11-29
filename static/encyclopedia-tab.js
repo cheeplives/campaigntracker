@@ -634,6 +634,7 @@
         placesInside(e, ctx),
         placeVisits(e, ctx),
         questSessions(e, ctx),
+        root.EconomyTab?.favoursBox ? root.EconomyTab.favoursBox({ entry_id: e.id }) : null,   // favours owed to or by this one (static/economy-tab.js)
         e.author ? el('small', { class: 'muted' }, 'Added by ', byline(e)) : null,
         attachmentsCard('encyclopedia', e.id, e.files || [], { uploads: S.encUploads, secret: e.is_secret, name: e.name }),
         box]);

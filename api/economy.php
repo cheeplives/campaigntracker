@@ -5,7 +5,8 @@
  * Helpers for the actions in api/index.php's switch, which say who may use them in api/actions.php.
  *
  * GMs set the economy up and keep the price book and its shifts. Every member reads them (not the secret rows),
- * writes the ledger, the regular costs and favours, and sets the wealth of a character they may edit.
+ * writes the ledger, the regular costs and favours, and sets the wealth of a character they may edit. A character's own
+ * money (the Personal Funds on its sheet) is in the ledger too, for its player and the GMs only.
  * db/migrations/059_economy.sql describes the tables.
  */
 declare(strict_types=1);
@@ -162,6 +163,20 @@ function econ_gear_row(int $cid, string $name): ?array {
     return $st->fetch() ?: null;
 }
 
+/** The ids of the characters whose money this member may change: every one for a GM, their own for a player. */
+function econ_own_ids(int $cid, bool $isGm): array {
+    return array_values(array_map(fn($c) => $c['id'], array_filter(econ_characters($cid, $isGm), fn($c) => $c['can_edit'])));
+}
+/** The Personal Funds lines of the characters this member may change, for the ledger's side and its entry form. */
+function econ_personal(int $cid, bool $isGm): array {
+    $ids = econ_own_ids($cid, $isGm);
+    if (!$ids) return [];
+    $st = db()->prepare('SELECT id, character_id, currency, location, amount FROM party_funds WHERE campaign_id=? AND character_id IN (' . implode(',', $ids) . ') ORDER BY character_id, id');
+    $st->execute([$cid]);
+    return array_map(fn($r) => ['id' => (int)$r['id'], 'character_id' => (int)$r['character_id'], 'currency' => $r['currency'], 'location' => $r['location'],
+        'amount' => (float)$r['amount']], $st->fetchAll());
+}
+
 // ---------- the ledger ----------
 /** Write a ledger line. $row: kind, amount, unit, level_after, description, place, source, fund_id, gear_id, favour_id,
  * character_id, is_secret, abs_day; anything left out is empty. Returns its id. */
@@ -175,11 +190,23 @@ function econ_log(int $cid, array $row): int {
             $row['character_id'], $row['is_secret'] ? 1 : 0, $row['user']]);
     return (int)db()->lastInsertId();
 }
+/** Whether a ledger row is a character's own money (coins on a Personal Funds line), which only its player and the GMs see. */
+function econ_is_personal(array $r): bool {
+    return $r['kind'] === 'coins' && $r['character_id'] !== null;
+}
+/** Whether deleting this row can also put back what it changed: its funds line or gear row is still there, or it set a wealth level. */
+function econ_can_undo(array $r): bool {
+    if ($r['kind'] === 'coins') return $r['fund_id'] !== null;
+    if ($r['kind'] === 'goods') return $r['gear_id'] !== null;
+    return $r['kind'] === 'wealth';
+}
 function econ_ledger(int $cid, bool $isGm, ?int $before = null, ?int $id = null): array {
+    $own = $isGm ? [] : econ_own_ids($cid, false);
+    $mine = $isGm ? '' : " AND l.is_secret=0 AND (l.kind<>'coins' OR l.character_id IS NULL" . ($own ? ' OR l.character_id IN (' . implode(',', $own) . ')' : '') . ')';
     $st = db()->prepare('SELECT l.*, ' . AUTHOR_SQL . ' AS author, e.name AS character_name
         FROM economy_ledger l LEFT JOIN users u ON u.id=l.created_by LEFT JOIN campaign_members m ON m.campaign_id=l.campaign_id AND m.user_id=l.created_by
         LEFT JOIN sheet_characters sc ON sc.id=l.character_id LEFT JOIN encyclopedia_entries e ON e.id=sc.entry_id
-        WHERE l.campaign_id=?' . ($isGm ? '' : ' AND l.is_secret=0') . ($before ? ' AND l.id<?' : '') . ($id ? ' AND l.id=?' : '') . '
+        WHERE l.campaign_id=?' . $mine . ($before ? ' AND l.id<?' : '') . ($id ? ' AND l.id=?' : '') . '
         ORDER BY l.abs_day DESC, l.id DESC LIMIT ' . (ECON_LEDGER_PAGE + 1));
     $st->execute(array_values(array_filter([$cid, $before, $id], fn($x) => $x !== null)));
     $uid = me()['id'];
@@ -187,14 +214,17 @@ function econ_ledger(int $cid, bool $isGm, ?int $before = null, ?int $id = null)
         'unit' => $r['unit'], 'level_after' => $r['level_after'] === null ? null : (int)$r['level_after'], 'description' => $r['description'], 'place' => $r['place'],
         'source' => $r['source'], 'character' => $r['character_id'] === null ? null : ['id' => (int)$r['character_id'], 'name' => (string)$r['character_name']],
         'favour_id' => $r['favour_id'] === null ? null : (int)$r['favour_id'], 'is_secret' => (bool)(int)$r['is_secret'], 'author' => $r['author'],
-        'mine' => $isGm || ($uid > 0 && (int)$r['created_by'] === $uid)], $st->fetchAll());
+        'personal' => econ_is_personal($r), 'can_undo' => econ_can_undo($r),
+        'mine' => $isGm || ($uid > 0 && (int)$r['created_by'] === $uid) || (econ_is_personal($r) && in_array((int)$r['character_id'], $own, true))], $st->fetchAll());
 }
-/** A Party Funds amount changed by hand (api/holdings.php): note it, once the economy is set up. */
+/** A Party Funds amount, or one on a character's Personal Funds, changed by hand (api/holdings.php): note it, once the
+ * economy is set up. */
 function econ_log_funds(int $cid, array $old, float $new): void {
     $delta = round($new - (float)$old['amount'], 2);
-    if ($delta == 0.0 || $old['character_id'] !== null || empty(econ_config($cid)['set'])) return;
+    if ($delta == 0.0 || empty(econ_config($cid)['set'])) return;
+    $ch = $old['character_id'] === null ? null : (int)$old['character_id'];
     econ_log($cid, ['kind' => 'coins', 'amount' => $delta, 'unit' => $old['currency'], 'place' => $old['location'], 'source' => 'funds', 'fund_id' => (int)$old['id'],
-        'description' => 'Changed on Party Funds']);
+        'character_id' => $ch, 'description' => $ch === null ? 'Changed on Party Funds' : 'Changed on Personal Funds']);
 }
 
 // ---------- regular costs ----------
@@ -233,13 +263,16 @@ function econ_post_due(int $cid): void {
 }
 
 // ---------- favours ----------
-function econ_favours(int $cid, bool $isGm, ?int $id = null): array {
+/** The favours a member may see: all of them, one ($id), or those about an Encyclopedia entry ($entry: the other side's
+ * entry, or the entry of the character on the party's side) or a character ($character). */
+function econ_favours(int $cid, bool $isGm, ?int $id = null, ?int $entry = null, ?int $character = null): array {
     $st = db()->prepare('SELECT f.*, ' . AUTHOR_SQL . ' AS author, ce.name AS character_name, e.is_secret AS entry_secret
         FROM economy_favours f LEFT JOIN users u ON u.id=f.created_by LEFT JOIN campaign_members m ON m.campaign_id=f.campaign_id AND m.user_id=f.created_by
         LEFT JOIN sheet_characters sc ON sc.id=f.character_id LEFT JOIN encyclopedia_entries ce ON ce.id=sc.entry_id
         LEFT JOIN encyclopedia_entries e ON e.id=f.entry_id
-        WHERE f.campaign_id=?' . ($isGm ? '' : ' AND f.is_secret=0') . ($id ? ' AND f.id=?' : '') . " ORDER BY f.status='open' DESC, f.owed_to_party DESC, f.since_day DESC, f.id DESC");
-    $st->execute($id ? [$cid, $id] : [$cid]);
+        WHERE f.campaign_id=?' . ($isGm ? '' : ' AND f.is_secret=0') . ($id ? ' AND f.id=?' : '') . ($entry ? ' AND (f.entry_id=? OR sc.entry_id=?)' : '')
+        . ($character ? ' AND f.character_id=?' : '') . " ORDER BY f.status='open' DESC, f.owed_to_party DESC, f.since_day DESC, f.id DESC");
+    $st->execute(array_values(array_filter([$cid, $id, $entry, $entry, $character], fn($x) => $x !== null)));
     $uid = me()['id'];
     return array_map(fn($r) => ['id' => (int)$r['id'], 'character' => $r['character_id'] === null ? null : ['id' => (int)$r['character_id'], 'name' => (string)$r['character_name']],
         'other_name' => $r['other_name'], 'entry_id' => $r['entry_id'] !== null && ($isGm || !(int)$r['entry_secret']) ? (int)$r['entry_id'] : null,
@@ -274,7 +307,15 @@ function economy_action(string $action): void {
         $gear = array_map(fn($r) => ['id' => (int)$r['id'], 'item' => $r['item'], 'amount' => (int)$r['amount']], $st->fetchAll());
         out(['config' => econ_config($cid), 'items' => econ_items($cid, $isGm), 'shifts' => econ_shifts($cid, $isGm), 'characters' => econ_characters($cid, $isGm),
             'wealth' => (object)econ_wealth($cid), 'funds' => $funds, 'gear' => $gear, 'costs' => econ_costs($cid), 'favours' => econ_favours($cid, $isGm),
-            'today' => econ_today($cid)]);
+            'personal' => econ_personal($cid, $isGm), 'today' => econ_today($cid)]);
+
+    case 'economy_favours':
+        // The favours about one Encyclopedia entry or one character, for the entry's page and the character's sheet.
+        if (empty(econ_config($cid)['favours']['on'])) out(['on' => false, 'favours' => []]);
+        $entry = isset($_GET['entry_id']) && $_GET['entry_id'] !== '' ? int_in($_GET['entry_id'], 1) : null;
+        $ch = isset($_GET['character_id']) && $_GET['character_id'] !== '' ? int_in($_GET['character_id'], 1) : null;
+        if (!$entry && !$ch) fail('Say which entry or character');
+        out(['on' => true, 'favours' => econ_favours($cid, $isGm, null, $entry, $ch), 'today' => econ_today($cid)]);
 
     case 'economy_ledger':
         $before = isset($_GET['before']) && $_GET['before'] !== '' ? int_in($_GET['before'], 1) : null;
@@ -373,8 +414,8 @@ function economy_action(string $action): void {
         out(['ok' => true]);
 
     case 'economy_entry_save':
-        // A new ledger line, from any member. Coins name a Party Funds line (fund_id) and goods a trade good, and
-        // change it by the amount in the same transaction; a note changes nothing.
+        // A new ledger line, from any member. Coins name a funds line (fund_id: the party's, or a character's own) and
+        // goods a trade good, and change it by the amount in the same transaction; a note changes nothing.
         $kind = (string)p('kind');
         if (!in_array($kind, ['coins', 'goods', 'note'], true)) fail('Pick coins, goods or a note');
         $desc = trim((string)str_in(p('description'), 500, false));
@@ -389,9 +430,11 @@ function economy_action(string $action): void {
             $row['amount'] = $amount;
             if ($kind === 'coins') {
                 if (p('fund_id')) {
-                    $f = row_of('party_funds', $cid, int_in(p('fund_id'), 1), 'That line of Party Funds is gone', fn($r) => $r['character_id'] !== null);
+                    // a line of Party Funds, or one of a character's Personal Funds that this member may change
+                    $own = econ_own_ids($cid, $isGm);
+                    $f = row_of('party_funds', $cid, int_in(p('fund_id'), 1), 'That funds line is gone', fn($r) => $r['character_id'] !== null && !in_array((int)$r['character_id'], $own, true));
                     $pdo->prepare('UPDATE party_funds SET amount=amount+? WHERE id=?')->execute([round($amount, 2), $f['id']]);
-                    $row += ['fund_id' => (int)$f['id'], 'unit' => $f['currency'], 'place' => $f['location']];
+                    $row += ['fund_id' => (int)$f['id'], 'unit' => $f['currency'], 'place' => $f['location'], 'character_id' => $f['character_id'] === null ? null : (int)$f['character_id']];
                 } else {
                     $row['unit'] = econ_name(p('unit', ''), 60);
                 }
@@ -416,12 +459,34 @@ function economy_action(string $action): void {
         out(['ok' => true, 'entry' => econ_ledger($cid, $isGm, null, $id)[0]]);
 
     case 'economy_entry_delete':
-        // Takes the line out of the history. What it changed (a funds line, a gear row, a wealth level) stays changed.
-        $e = row_of('economy_ledger', $cid, int_in(p('id'), 1), 'Entry not found', fn($r) => !$isGm && (int)$r['is_secret']);
-        if (!$isGm && (int)$e['created_by'] !== me()['id']) fail('Only a GM or whoever wrote this entry can delete it', 403);
+        // Takes the line out of the history. With undo, what it changed is put back first: the coins go back on their
+        // funds line, the goods on their gear row, and a wealth level returns to what it was. Without, that stays changed.
+        $own = econ_own_ids($cid, $isGm);
+        $e = row_of('economy_ledger', $cid, int_in(p('id'), 1), 'Entry not found',
+            fn($r) => !$isGm && ((int)$r['is_secret'] || (econ_is_personal($r) && !in_array((int)$r['character_id'], $own, true))));
+        $theirs = econ_is_personal($e) && in_array((int)$e['character_id'], $own, true);
+        if (!$isGm && !$theirs && (int)$e['created_by'] !== me()['id']) fail('Only a GM or whoever wrote this entry can delete it', 403);
+        $undone = false;
+        $pdo->beginTransaction();
+        if (!empty(p('undo'))) {
+            if (!econ_can_undo($e)) fail($e['kind'] === 'coins' || $e['kind'] === 'goods' ? 'What this entry changed is gone, so there is nothing to put back' : 'This kind of entry changes nothing to put back');
+            $amount = (float)$e['amount'];
+            if ($e['kind'] === 'coins') {
+                $pdo->prepare('UPDATE party_funds SET amount=amount-? WHERE id=? AND campaign_id=?')->execute([round($amount, 2), $e['fund_id'], $cid]);
+            } elseif ($e['kind'] === 'goods') {
+                $pdo->prepare('UPDATE party_gear SET amount=LEAST(?, GREATEST(0, amount-?)) WHERE id=? AND campaign_id=?')->execute([HOLDING_MAX, (int)round($amount), $e['gear_id'], $cid]);
+            } else {
+                // the level it had before: none when this entry was the first to set one
+                $ch = (int)($e['character_id'] ?? 0);
+                if ($e['amount'] === null) $pdo->prepare('DELETE FROM economy_wealth WHERE campaign_id=? AND character_id=?')->execute([$cid, $ch]);
+                else $pdo->prepare('UPDATE economy_wealth SET level=? WHERE campaign_id=? AND character_id=?')->execute([max(0, (int)$e['level_after'] - (int)$amount), $cid, $ch]);
+            }
+            $undone = true;
+        }
         $pdo->prepare('DELETE FROM economy_ledger WHERE id=?')->execute([$e['id']]);
+        $pdo->commit();
         touch_campaign($cid);
-        out(['ok' => true]);
+        out(['ok' => true, 'undone' => $undone]);
 
     case 'economy_wealth_set':
         // A character's wealth level (character_id 0: the party's own), by its player or a GM; the party's by anyone.

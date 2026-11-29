@@ -2151,6 +2151,7 @@ try {
     // ===== the Economy tab ===== (api/economy.php)
     case 'economy':
     case 'economy_ledger':
+    case 'economy_favours':
     case 'economy_config_save':
     case 'economy_item_save':
     case 'economy_item_delete':

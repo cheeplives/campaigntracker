@@ -1,9 +1,11 @@
 // The Economy tab's sums, under Node (static/economy.js needs no page): coins typed and shown in a campaign's own
 // units, what a price is once a region's shifts apply, what the party's funds and trade goods come to, and a price
-// book read from and written to a CSV file.
+// book read from and written to a CSV file or read from an Excel file, the regular costs that fall due over a stretch
+// of days, and the session a day belongs to.
 const { test, expect } = require("@playwright/test");
 const path = require("path");
 const Economy = require(path.join(__dirname, "..", "..", "static", "economy.js"));
+const { makeXlsx } = require("./helpers");
 
 /** A campaign with three coins (a Gold crown is 10 Silver marks, a mark is 10 bits), barter in Day's food, and wealth. */
 const CONFIG = {
@@ -134,4 +136,43 @@ test("the price book written to a file reads back the same", () => {
     { name: 'Rope, "good"', category: "Gear", coin_cost: 1.5, barter_cost: 2, wealth_level: 1, favour_size: 3, availability: "rare", notes: "50 feet", is_secret: true },
     { name: "Bed", availability: "none" },
   ]);
+});
+
+test("an Excel file's first sheet reads as the same rows a CSV gives", async () => {
+  const sheet = [["Item", "Category", "Coins", "Barter", "Wealth", "Notes"], ["Rope & tackle, 50 ft", "Gear", 1.5, 2, "Poor", "Hemp <good>"], ["Guide", "", "1 crown", "", "", ""], ["", "", "", "", "", ""], ["Bed", "Lodging", 0.30000000000000004, "", "", ""]];
+  const want = [["Item", "Category", "Coins", "Barter", "Wealth", "Notes"], ["Rope & tackle, 50 ft", "Gear", "1.5", "2", "Poor", "Hemp <good>"], ["Guide", "", "1 crown"], ["Bed", "Lodging", "0.3"]];
+  // compressed with shared strings as Excel writes it, and stored with the text in the cells as some libraries do
+  expect(await Economy.rowsFromXlsx(makeXlsx(sheet))).toEqual(want);
+  expect(await Economy.rowsFromXlsx(makeXlsx(sheet, { deflate: false, inline: true }))).toEqual(want);
+  const got = Economy.itemsFromRows(CONFIG, await Economy.rowsFromXlsx(makeXlsx(sheet)));
+  expect(got.skipped).toEqual([]);
+  expect(got.items).toEqual([
+    { name: "Rope & tackle, 50 ft", category: "Gear", coin_cost: 1.5, barter_cost: 2, wealth_level: 1, availability: "common", notes: "Hemp <good>" },
+    { name: "Guide", coin_cost: 10, availability: "common" },
+    { name: "Bed", category: "Lodging", coin_cost: 0.3, availability: "common" },
+  ]);
+  await expect(Economy.rowsFromXlsx(Buffer.from("Item,Coins\nRope,1\n"))).rejects.toThrow("That isn't an Excel (.xlsx) file.");
+  // a file is taken as Excel by its name, or by how it starts when the name doesn't say
+  const bytes = makeXlsx(sheet);
+  expect(Economy.isXlsx("prices.XLSX", bytes)).toBe(true);
+  expect(Economy.isXlsx("prices", bytes)).toBe(true);
+  expect(Economy.isXlsx("prices.csv", bytes)).toBe(false);
+  expect(Economy.isXlsx("prices", Buffer.from("Item,Coins"))).toBe(false);
+});
+
+test("the regular costs due over a stretch of days, and the session a day belongs to", () => {
+  const rations = { id: 1, name: "Rations", amount: 2, every_days: 1, next_day: 11 }, wages = { id: 2, name: "Wages", amount: 7.5, every_days: 7, next_day: 5 }, rent = { id: 3, name: "Rent", amount: 40, every_days: 30, next_day: 20 };
+  // from day 10 to day 16: rations on each of six days; wages fell due on day 5 and are due again on 12; rent isn't due yet
+  expect(Economy.costsDue([rations, wages, rent], 10, 16)).toEqual([{ cost: rations, times: 6, total: 12 }, { cost: wages, times: 1, total: 7.5 }]);
+  expect(Economy.costsDue([wages], 10, 26)).toEqual([{ cost: wages, times: 3, total: 22.5 }]);   // days 12, 19 and 26
+  expect(Economy.costsDue([rations], 10, 10)).toEqual([]);
+  expect(Economy.costsDue([rent], 19, 20)).toEqual([{ cost: rent, times: 1, total: 40 }]);
+  expect(Economy.costsDue(null, 1, 9)).toEqual([]);
+
+  const sessions = [{ id: 7, number: 1, first_day: 2, last_day: 4 }, { id: 8, number: 2, first_day: 4, last_day: null }, { id: 9, number: 3, first_day: null, last_day: null }, { id: 10, number: 4, first_day: 6, last_day: 9, undated: true }];
+  expect(Economy.sessionOn(sessions, 3).id).toBe(7);
+  expect(Economy.sessionOn(sessions, 4).id).toBe(8);   // the later of two that hold the day
+  expect(Economy.sessionOn(sessions, 5)).toBeNull();   // a session still open covers its first day only
+  expect(Economy.sessionOn(sessions, 7)).toBeNull();
+  expect(Economy.sessionOn([], 1)).toBeNull();
 });

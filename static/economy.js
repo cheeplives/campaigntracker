@@ -1,7 +1,8 @@
 /* economy.js — the Economy tab's sums, with no page in them: reading and writing coin amounts in a campaign's own
  * coins ("1 sm 5 bits"), what a price is in a region once its shifts apply, what the party's funds and trade goods
- * come to, and reading a price book from a CSV file. static/economy-tab.js draws the tab with these, and
- * tests/browser/economy-logic.spec.js holds them to their word. Plain script, no build step. */
+ * come to, reading a price book from a CSV or an Excel file, and what the regular costs ahead add up to.
+ * static/economy-tab.js draws the tab with these, and tests/browser/economy-logic.spec.js holds them to their word.
+ * Plain script, no build step. */
 (function (root) {
   'use strict';
 
@@ -243,8 +244,115 @@
     return [head.join(','), ...lines].join('\r\n') + '\r\n';
   }
 
+  // ---------- a price book from an Excel file ----------
+  const xmlText = t => String(t).replace(/&(#x?[0-9a-f]+|amp|lt|gt|quot|apos);/gi, (m, k) => {
+    k = k.toLowerCase();
+    if (k[0] === '#') { const n = k[1] === 'x' ? parseInt(k.slice(2), 16) : parseInt(k.slice(1), 10); return Number.isFinite(n) && n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : ''; }
+    return { amp: '&', lt: '<', gt: '>', quot: '"', apos: '\'' }[k];
+  });
+  /** The text of every <t> inside a piece of a workbook's XML (a shared string, or a cell written in place), without
+   * the phonetic guides some languages add. */
+  const xmlRuns = xml => [...String(xml).replace(/<rPh\b[\s\S]*?<\/rPh>/g, '').matchAll(/<t\b[^>]*>([\s\S]*?)<\/t>/g)].map(m => xmlText(m[1])).join('');
+  /** A column's letters as a number: A is 0, Z is 25, AA is 26. */
+  const colIndex = ref => { let n = 0; for (const ch of String(ref).replace(/[^A-Za-z]/g, '').toUpperCase()) n = n * 26 + ch.charCodeAt(0) - 64; return n - 1; };
+  async function inflate(bytes) {
+    if (typeof DecompressionStream === 'undefined') throw new Error('This browser can\'t open Excel files. Save the sheet as CSV and upload that.');
+    const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+    return new Uint8Array(await new Response(stream).arrayBuffer());
+  }
+  /** The files inside a zip (which is what an .xlsx is) whose names pass want(name): Map of name → text. */
+  async function unzipText(buffer, want) {
+    const b = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer);
+    const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
+    let end = -1;
+    for (let i = b.length - 22; i >= 0 && i > b.length - 66000; i--) if (v.getUint32(i, true) === 0x06054b50) { end = i; break; }
+    if (end < 0) throw new Error('That isn\'t an Excel (.xlsx) file.');
+    const count = v.getUint16(end + 10, true), out = new Map(), dec = new TextDecoder('utf-8');
+    let at = v.getUint32(end + 16, true);
+    for (let n = 0; n < count && at + 46 <= b.length; n++) {
+      if (v.getUint32(at, true) !== 0x02014b50) break;
+      const method = v.getUint16(at + 10, true), size = v.getUint32(at + 20, true), full = v.getUint32(at + 24, true);
+      const nameLen = v.getUint16(at + 28, true), extra = v.getUint16(at + 30, true), comment = v.getUint16(at + 32, true), local = v.getUint32(at + 42, true);
+      const name = dec.decode(b.subarray(at + 46, at + 46 + nameLen));
+      at += 46 + nameLen + extra + comment;
+      if (!want(name)) continue;
+      if (full > 30_000_000) throw new Error('That Excel file is too big for a price book.');
+      const start = local + 30 + v.getUint16(local + 26, true) + v.getUint16(local + 28, true);
+      const data = b.subarray(start, start + size);
+      out.set(name, dec.decode(method === 0 ? data : method === 8 ? await inflate(data) : new Uint8Array()));
+    }
+    return out;
+  }
+  /** The rows of an Excel file's first sheet as arrays of text, as parseCSV gives them, so itemsFromRows reads either.
+   * Takes the file's bytes. A number is given as Excel stores it; a formula gives the value it last worked out. */
+  async function rowsFromXlsx(buffer) {
+    const files = await unzipText(buffer, n => n === 'xl/sharedStrings.xml' || n === 'xl/workbook.xml' || n === 'xl/_rels/workbook.xml.rels' || /^xl\/worksheets\/[^/]+\.xml$/.test(n));
+    const sheets = [...files.keys()].filter(n => n.startsWith('xl/worksheets/')).sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
+    if (!sheets.length) throw new Error('That isn\'t an Excel (.xlsx) file.');
+    // the first sheet as the workbook orders them, which need not be sheet1.xml
+    let first = sheets[0];
+    const rid = /<sheet\b[^>]*\br:id="([^"]+)"/.exec(files.get('xl/workbook.xml') || '');
+    if (rid) {
+      const rel = [...(files.get('xl/_rels/workbook.xml.rels') || '').matchAll(/<Relationship\b[^>]*>/g)].map(m => m[0]).find(r => new RegExp(`\\bId="${rid[1]}"`).test(r));
+      const target = rel && /\bTarget="([^"]+)"/.exec(rel);
+      const path = target && `xl/${target[1].replace(/^\/?xl\//, '').replace(/^\//, '')}`;
+      if (path && files.has(path)) first = path;
+    }
+    const shared = [...(files.get('xl/sharedStrings.xml') || '').matchAll(/<si\b[^>]*>([\s\S]*?)<\/si>/g)].map(m => xmlRuns(m[1]));
+    const rows = [];
+    for (const r of files.get(first).matchAll(/<row\b[^>]*>([\s\S]*?)<\/row>/g)) {
+      const row = [];
+      let next = 0;
+      for (const c of r[1].matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
+        const ref = /\br="([A-Za-z]+)\d+"/.exec(c[1]), type = (/\bt="([^"]+)"/.exec(c[1]) || [])[1] || 'n', inner = c[2] || '';
+        const col = ref ? colIndex(ref[1]) : next;
+        next = col + 1;
+        const val = (/<v\b[^>]*>([\s\S]*?)<\/v>/.exec(inner) || [])[1];
+        let text = '';
+        if (type === 's') text = shared[Number(val)] ?? '';
+        else if (type === 'inlineStr') text = xmlRuns(inner);
+        else if (type === 'b') text = val === '1' ? 'yes' : '';
+        else if (val !== undefined) text = type === 'n' && val !== '' && Number.isFinite(Number(val)) ? String(Math.round(Number(val) * 1e6) / 1e6) : xmlText(val);
+        if (col >= 0 && col < 200) row[col] = text.trim();
+      }
+      const cells = Array.from(row, x => x ?? '');
+      if (cells.some(x => x !== '')) rows.push(cells);
+    }
+    return rows;
+  }
+  /** Whether a picked file is an Excel workbook, by its name or its first bytes (a zip starts "PK"). */
+  const isXlsx = (name, bytes) => /\.xlsx$/i.test(name || '') || (!/\.(csv|tsv|txt)$/i.test(name || '') && bytes && bytes[0] === 0x50 && bytes[1] === 0x4b);
+
+  // ---------- regular costs ahead, and the ledger's days ----------
+  /** What the regular costs come to from the day after `from` to `to`: for each that falls due, how many times and how
+   * much in all. → [{ cost, times, total }], in the order given. */
+  function costsDue(costs, from, to) {
+    const out = [];
+    for (const c of costs || []) {
+      const every = Math.max(1, Number(c.every_days) || 1);
+      const first = Math.max(Number(c.next_day), Number(from) + 1);
+      // the days it falls due are next_day, next_day + every, …: the first of those after `from`
+      const skip = Number(c.next_day) >= first ? 0 : Math.ceil((first - Number(c.next_day)) / every);
+      const start = Number(c.next_day) + skip * every;
+      if (start > to) continue;
+      const times = Math.floor((to - start) / every) + 1;
+      out.push({ cost: c, times, total: Math.round(times * Number(c.amount) * 10000) / 10000 });
+    }
+    return out;
+  }
+  /** The session an in-game day belongs to: the dated session whose days hold it (the latest, when two do). */
+  function sessionOn(sessions, day) {
+    let best = null;
+    for (const s of sessions || []) {
+      if (s.undated || s.first_day === null || s.first_day === undefined) continue;
+      const last = s.last_day === null || s.last_day === undefined ? s.first_day : s.last_day;
+      if (day >= s.first_day && day <= last && (!best || s.number > best.number)) best = s;
+    }
+    return best;
+  }
+
   const Economy = { AVAIL, SIZES, availLabel, sizeLabel, fmtNum, parseNum, coinUnits, fmtCoins, coinNamed, parseCoins, partyCoins, tradeGoods, partyGoods, fmtBarter,
-    shiftApplies, priceIn, shiftWords, parseCSV, itemsFromRows, itemsToCSV };
+    shiftApplies, priceIn, shiftWords, parseCSV, itemsFromRows, itemsToCSV, rowsFromXlsx, isXlsx, costsDue, sessionOn };
   if (typeof module !== 'undefined' && module.exports) module.exports = Economy;
   else root.Economy = Economy;
 })(typeof window !== 'undefined' ? window : globalThis);

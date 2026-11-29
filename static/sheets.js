@@ -1431,6 +1431,8 @@ const Sheets = (() => {
         el('div', { class: 'small muted' }, [kindName(ch.kind), ch.owner?.name || 'No player', ch.party_group_id ? 'In the party' : ch.owner_is_player ? 'Out of the party' : null, `${ch.template.name} (${ch.template.game})`].filter(Boolean).join(' · ')),
         summaryLine(ch))),
         portraits,
+        // the favours this character owes and is owed (static/economy-tab.js)
+        window.EconomyTab?.favoursBox ? window.EconomyTab.favoursBox({ character_id: ch.id }) : null,
         // a sheet keeps its own copy of its template: a change waits here until its player or a GM takes it
         r.template_changed ? el('div', { class: 'notice row spread template-changed' },
           el('span', {}, `${ch.template.name} has changed since this sheet last took it. This sheet stays as it is until you update it.`),

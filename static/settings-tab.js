@@ -628,7 +628,7 @@
           const cid = S.camp.id;
           const data = await api('campaign_export', { query: { cid } });
           const date = new Date().toISOString().slice(0, 10);
-          const built = CampaignExport.build(data, { Engine: E, LoreExport, toMarkdown: RichText.toMarkdown, date, calendar: S.camp.calendar });
+          const built = CampaignExport.build(data, { Engine: E, LoreExport, toMarkdown: RichText.toMarkdown, date, calendar: S.camp.calendar, Economy: window.Economy });
           const out = built.files.slice(), missing = [];
           if (withFiles.checked) {
             let done = 0;
