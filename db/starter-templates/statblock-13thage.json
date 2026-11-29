@@ -1,0 +1,123 @@
+{
+  "name": "13th Age monster",
+  "game": "13th Age",
+  "edition": "Monster",
+  "kind": "statblock",
+  "dice_game": "13thage",
+  "source": {
+    "title": "Archmage Engine: 13th Age SRD (monster format)",
+    "owner": "Fire Opal Media / Pelgrane Press",
+    "url": "https://site.pelgranepress.com/index.php/the-archmage-engine-13th-age-srd/",
+    "licence": "OGL 1.0a"
+  },
+  "layout": {
+    "sections": [
+      {
+        "key": "s_overview",
+        "title": "Overview",
+        "compact": true,
+        "fields": [
+          {
+            "key": "type_line",
+            "label": "Size, level, role and type",
+            "type": "text",
+            "summary": true
+          },
+          {
+            "key": "initiative",
+            "label": "Initiative",
+            "type": "text"
+          },
+          {
+            "key": "ac",
+            "label": "AC",
+            "type": "number"
+          },
+          {
+            "key": "pd",
+            "label": "PD",
+            "type": "number"
+          },
+          {
+            "key": "md",
+            "label": "MD",
+            "type": "number"
+          },
+          {
+            "key": "hp",
+            "label": "HP",
+            "type": "counter",
+            "play": true
+          }
+        ]
+      },
+      {
+        "key": "s_attacks",
+        "title": "Attacks",
+        "fields": [
+          {
+            "key": "attacks",
+            "label": "Attacks",
+            "type": "list",
+            "columns": [
+              {
+                "key": "name",
+                "label": "Name"
+              },
+              {
+                "key": "bonus",
+                "label": "Bonus"
+              },
+              {
+                "key": "damage_and_effects",
+                "label": "Damage and effects"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "key": "s_abilities",
+        "title": "Abilities",
+        "fields": [
+          {
+            "key": "special_abilities",
+            "label": "Abilities",
+            "type": "list",
+            "columns": [
+              {
+                "key": "name",
+                "label": "Name"
+              },
+              {
+                "key": "text",
+                "label": "Text"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "key": "s_nastier_specials",
+        "title": "Nastier specials",
+        "fields": [
+          {
+            "key": "nastier_specials",
+            "label": "Nastier specials",
+            "type": "list",
+            "columns": [
+              {
+                "key": "name",
+                "label": "Name"
+              },
+              {
+                "key": "text",
+                "label": "Text"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,165 @@
+{
+  "name": "D6 System stat block",
+  "game": "D6 System",
+  "edition": "NPC stat block",
+  "kind": "statblock",
+  "dice_game": "d6",
+  "source": {
+    "title": "OpenD6: D6 Adventure (generic character format)",
+    "owner": "West End Games / Purgatory Publishing",
+    "url": "https://ogc.rpglibrary.org/index.php?title=OpenD6",
+    "licence": "OGL 1.0a"
+  },
+  "layout": {
+    "sections": [
+      {
+        "key": "s_attributes",
+        "title": "Attributes",
+        "abilities": true,
+        "fields": [
+          {
+            "key": "reflexes",
+            "label": "Reflexes",
+            "type": "text"
+          },
+          {
+            "key": "coordination",
+            "label": "Coordination",
+            "type": "text"
+          },
+          {
+            "key": "physique",
+            "label": "Physique",
+            "type": "text"
+          },
+          {
+            "key": "knowledge",
+            "label": "Knowledge",
+            "type": "text"
+          },
+          {
+            "key": "perception",
+            "label": "Perception",
+            "type": "text"
+          },
+          {
+            "key": "presence",
+            "label": "Presence",
+            "type": "text"
+          }
+        ]
+      },
+      {
+        "key": "s_vitals",
+        "title": "Vitals",
+        "compact": true,
+        "fields": [
+          {
+            "key": "body_points",
+            "label": "Body points",
+            "type": "counter",
+            "play": true
+          },
+          {
+            "key": "wound_levels",
+            "label": "Wound levels",
+            "type": "pips",
+            "count": 5,
+            "play": true
+          },
+          {
+            "key": "move",
+            "label": "Move",
+            "type": "number"
+          },
+          {
+            "key": "character_points",
+            "label": "Character points",
+            "type": "counter",
+            "play": true
+          },
+          {
+            "key": "fate_points",
+            "label": "Fate points",
+            "type": "counter",
+            "play": true
+          },
+          {
+            "key": "strength_damage",
+            "label": "Strength damage",
+            "type": "text"
+          }
+        ]
+      },
+      {
+        "key": "s_skills",
+        "title": "Skills",
+        "fields": [
+          {
+            "key": "skills",
+            "label": "Skills",
+            "type": "list",
+            "columns": [
+              {
+                "key": "skill",
+                "label": "Skill"
+              },
+              {
+                "key": "dice",
+                "label": "Dice"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "key": "s_weapons",
+        "title": "Weapons",
+        "fields": [
+          {
+            "key": "weapons",
+            "label": "Weapons",
+            "type": "list",
+            "columns": [
+              {
+                "key": "name",
+                "label": "Name"
+              },
+              {
+                "key": "damage",
+                "label": "Damage"
+              },
+              {
+                "key": "range",
+                "label": "Range"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "key": "s_more",
+        "title": "More",
+        "fields": [
+          {
+            "key": "advantages_and_disadvantages",
+            "label": "Advantages and disadvantages",
+            "type": "text",
+            "size": "full"
+          },
+          {
+            "key": "equipment",
+            "label": "Equipment",
+            "type": "text",
+            "size": "full"
+          },
+          {
+            "key": "notes",
+            "label": "Notes",
+            "type": "longtext"
+          }
+        ]
+      }
+    ]
+  }
+}

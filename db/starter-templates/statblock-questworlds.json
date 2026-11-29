@@ -1,0 +1,106 @@
+{
+  "name": "QuestWorlds NPC",
+  "game": "QuestWorlds",
+  "edition": "NPC",
+  "kind": "statblock",
+  "dice_game": "questworlds",
+  "source": {
+    "title": "QuestWorlds System Reference Document (NPC format)",
+    "owner": "Moon Design Publications / Chaosium",
+    "url": "https://github.com/ChaosiumInc/QuestWorlds",
+    "licence": "ORC License"
+  },
+  "layout": {
+    "sections": [
+      {
+        "key": "s_overview",
+        "title": "Overview",
+        "compact": true,
+        "fields": [
+          {
+            "key": "distinguishing_characteristic",
+            "label": "Distinguishing characteristic",
+            "type": "text",
+            "summary": true
+          },
+          {
+            "key": "occupation_keyword",
+            "label": "Occupation keyword",
+            "type": "text"
+          },
+          {
+            "key": "base_resistance",
+            "label": "Base resistance",
+            "type": "text"
+          },
+          {
+            "key": "resolution_points",
+            "label": "Resolution points",
+            "type": "pips",
+            "count": 5,
+            "play": true
+          }
+        ]
+      },
+      {
+        "key": "s_abilities",
+        "title": "Abilities",
+        "fields": [
+          {
+            "key": "abilities",
+            "label": "Abilities",
+            "type": "list",
+            "columns": [
+              {
+                "key": "ability",
+                "label": "Ability"
+              },
+              {
+                "key": "rating",
+                "label": "Rating"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "key": "s_flaws",
+        "title": "Flaws",
+        "fields": [
+          {
+            "key": "flaws",
+            "label": "Flaws",
+            "type": "list",
+            "columns": [
+              {
+                "key": "flaw",
+                "label": "Flaw"
+              },
+              {
+                "key": "rating",
+                "label": "Rating"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "key": "s_more",
+        "title": "More",
+        "fields": [
+          {
+            "key": "benefits_and_consequences",
+            "label": "Benefits and consequences",
+            "type": "text",
+            "size": "full"
+          },
+          {
+            "key": "notes",
+            "label": "Notes",
+            "type": "longtext"
+          }
+        ]
+      }
+    ]
+  }
+}

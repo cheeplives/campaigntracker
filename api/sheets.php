@@ -23,8 +23,9 @@ const SHEET_VTT_MAX = 8;
 // A stat block's game: the ids of the dice roller's "Start from a game" list (static/dice-systems.js PRESETS; the
 // stat block tests check the two lists match).
 const DICE_GAMES = ['dnd5e', 'pf1', 'pf2', 'sotdl', 'cpred', 'traveller', 'age', 'd6', 'fate', 'rolemaster', 'pbta', 'ironsworn', 'daggerheart',
-    'coc7', 'brp', 'deltagreen', 'wfrp4', 'ua', 'gurps', 'questworlds', 'cairn', 'v20', 'cofd', 'exalted', 'sr5', 'yze', 't2k4', 'blades', 'sorcerer',
-    'l5r', 'ore', 'genesys', 'savage', 'oracle'];
+    'coc7', 'brp', 'deltagreen', 'wfrp4', 'ua', 'gurps', 'questworlds', 'cairn', 'v20', 'cofd', 'exalted', 'sr5', 'yze', 't2k4', 'blades',
+    'sorcerer', 'l5r', 'ore', 'genesys', 'savage', '13thage', 'tov', 'a5e', 'ose', 'shadowdark', 'knave', 'morkborg', 'cypher', 'drawsteel',
+    'gumshoe', 'dragonbane', 'eclipsephase', 'mothership', 'oracle'];
 
 /** A layout as sent, checked and with only the properties it may have; fails with the first problem. A stat block's
  * ($statblock) section may be its abilities row (abilities: true), with how a score's modifier is worked out

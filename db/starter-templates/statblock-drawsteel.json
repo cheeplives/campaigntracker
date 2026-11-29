@@ -1,0 +1,163 @@
+{
+  "name": "Draw Steel monster",
+  "game": "Draw Steel",
+  "edition": "Monster",
+  "kind": "statblock",
+  "dice_game": "drawsteel",
+  "source": {
+    "title": "Draw Steel (monster stat block format)",
+    "owner": "MCDM Productions",
+    "url": "https://www.mcdmproductions.com/draw-steel-creator-license",
+    "licence": "DRAW STEEL Creator License"
+  },
+  "layout": {
+    "sections": [
+      {
+        "key": "s_overview",
+        "title": "Overview",
+        "compact": true,
+        "fields": [
+          {
+            "key": "type_line",
+            "label": "Level, organization and role",
+            "type": "text",
+            "summary": true
+          },
+          {
+            "key": "keywords",
+            "label": "Keywords",
+            "type": "text"
+          },
+          {
+            "key": "ev",
+            "label": "EV",
+            "type": "number"
+          },
+          {
+            "key": "stamina",
+            "label": "Stamina",
+            "type": "counter",
+            "play": true
+          },
+          {
+            "key": "speed",
+            "label": "Speed",
+            "type": "number"
+          },
+          {
+            "key": "size",
+            "label": "Size",
+            "type": "text"
+          },
+          {
+            "key": "stability",
+            "label": "Stability",
+            "type": "number"
+          },
+          {
+            "key": "free_strike",
+            "label": "Free strike",
+            "type": "number"
+          },
+          {
+            "key": "immunity",
+            "label": "Immunity",
+            "type": "text"
+          },
+          {
+            "key": "weakness",
+            "label": "Weakness",
+            "type": "text"
+          },
+          {
+            "key": "movement",
+            "label": "Movement",
+            "type": "text"
+          }
+        ]
+      },
+      {
+        "key": "s_characteristics",
+        "title": "Characteristics",
+        "abilities": true,
+        "fields": [
+          {
+            "key": "might",
+            "label": "Might",
+            "type": "number"
+          },
+          {
+            "key": "agility",
+            "label": "Agility",
+            "type": "number"
+          },
+          {
+            "key": "reason",
+            "label": "Reason",
+            "type": "number"
+          },
+          {
+            "key": "intuition",
+            "label": "Intuition",
+            "type": "number"
+          },
+          {
+            "key": "presence",
+            "label": "Presence",
+            "type": "number"
+          }
+        ]
+      },
+      {
+        "key": "s_abilities",
+        "title": "Abilities",
+        "fields": [
+          {
+            "key": "special_abilities",
+            "label": "Abilities",
+            "type": "list",
+            "columns": [
+              {
+                "key": "name",
+                "label": "Name"
+              },
+              {
+                "key": "type",
+                "label": "Type"
+              },
+              {
+                "key": "keywords",
+                "label": "Keywords"
+              },
+              {
+                "key": "power_roll_and_effect",
+                "label": "Power roll and effect"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "key": "s_traits",
+        "title": "Traits",
+        "fields": [
+          {
+            "key": "traits",
+            "label": "Traits",
+            "type": "list",
+            "columns": [
+              {
+                "key": "name",
+                "label": "Name"
+              },
+              {
+                "key": "text",
+                "label": "Text"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

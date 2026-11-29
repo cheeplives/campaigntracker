@@ -1,0 +1,156 @@
+{
+  "name": "Basic Roleplaying stat block",
+  "game": "Basic Roleplaying",
+  "edition": "NPC stat block",
+  "kind": "statblock",
+  "dice_game": "brp",
+  "source": {
+    "title": "Basic Roleplaying: Universal Game Engine (NPC and creature format)",
+    "owner": "Chaosium",
+    "url": "https://www.chaosium.com/brp-system/",
+    "licence": "ORC Licence"
+  },
+  "layout": {
+    "sections": [
+      {
+        "key": "s_characteristics",
+        "title": "Characteristics",
+        "abilities": true,
+        "fields": [
+          {
+            "key": "str",
+            "label": "STR",
+            "type": "number"
+          },
+          {
+            "key": "con",
+            "label": "CON",
+            "type": "number"
+          },
+          {
+            "key": "siz",
+            "label": "SIZ",
+            "type": "number"
+          },
+          {
+            "key": "int",
+            "label": "INT",
+            "type": "number"
+          },
+          {
+            "key": "pow",
+            "label": "POW",
+            "type": "number"
+          },
+          {
+            "key": "dex",
+            "label": "DEX",
+            "type": "number"
+          },
+          {
+            "key": "cha",
+            "label": "CHA",
+            "type": "number"
+          }
+        ]
+      },
+      {
+        "key": "s_vitals",
+        "title": "Vitals",
+        "compact": true,
+        "fields": [
+          {
+            "key": "hp",
+            "label": "HP",
+            "type": "counter",
+            "play": true
+          },
+          {
+            "key": "power_points",
+            "label": "Power points",
+            "type": "counter",
+            "play": true
+          },
+          {
+            "key": "damage_modifier",
+            "label": "Damage modifier",
+            "type": "text"
+          },
+          {
+            "key": "move",
+            "label": "Move",
+            "type": "number"
+          },
+          {
+            "key": "armour",
+            "label": "Armour",
+            "type": "text"
+          }
+        ]
+      },
+      {
+        "key": "s_attacks",
+        "title": "Attacks",
+        "fields": [
+          {
+            "key": "attacks",
+            "label": "Attacks",
+            "type": "list",
+            "columns": [
+              {
+                "key": "name",
+                "label": "Name"
+              },
+              {
+                "key": "chance",
+                "label": "Chance"
+              },
+              {
+                "key": "damage",
+                "label": "Damage"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "key": "s_skills",
+        "title": "Skills",
+        "fields": [
+          {
+            "key": "skills",
+            "label": "Skills",
+            "type": "list",
+            "columns": [
+              {
+                "key": "name",
+                "label": "Name"
+              },
+              {
+                "key": "chance",
+                "label": "Chance"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "key": "s_more",
+        "title": "More",
+        "fields": [
+          {
+            "key": "powers",
+            "label": "Powers",
+            "type": "text",
+            "size": "full"
+          },
+          {
+            "key": "notes",
+            "label": "Notes",
+            "type": "longtext"
+          }
+        ]
+      }
+    ]
+  }
+}

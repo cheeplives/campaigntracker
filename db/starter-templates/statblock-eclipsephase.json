@@ -1,0 +1,185 @@
+{
+  "name": "Eclipse Phase NPC",
+  "game": "Eclipse Phase",
+  "edition": "NPC stat block",
+  "kind": "statblock",
+  "dice_game": "eclipsephase",
+  "source": {
+    "title": "Eclipse Phase, Second Edition (NPC format)",
+    "owner": "Posthuman Studios",
+    "url": "https://eclipsephase.com/",
+    "licence": "CC BY-NC-SA 4.0"
+  },
+  "layout": {
+    "sections": [
+      {
+        "key": "s_overview",
+        "title": "Overview",
+        "compact": true,
+        "fields": [
+          {
+            "key": "morph",
+            "label": "Morph",
+            "type": "text",
+            "summary": true
+          },
+          {
+            "key": "initiative",
+            "label": "Initiative",
+            "type": "text"
+          },
+          {
+            "key": "pools",
+            "label": "Pools",
+            "type": "text"
+          },
+          {
+            "key": "armor",
+            "label": "Armor",
+            "type": "text"
+          }
+        ]
+      },
+      {
+        "key": "s_aptitudes",
+        "title": "Aptitudes",
+        "abilities": true,
+        "fields": [
+          {
+            "key": "cog",
+            "label": "COG",
+            "type": "number"
+          },
+          {
+            "key": "int",
+            "label": "INT",
+            "type": "number"
+          },
+          {
+            "key": "ref",
+            "label": "REF",
+            "type": "number"
+          },
+          {
+            "key": "sav",
+            "label": "SAV",
+            "type": "number"
+          },
+          {
+            "key": "som",
+            "label": "SOM",
+            "type": "number"
+          },
+          {
+            "key": "wil",
+            "label": "WIL",
+            "type": "number"
+          }
+        ]
+      },
+      {
+        "key": "s_health",
+        "title": "Health",
+        "compact": true,
+        "fields": [
+          {
+            "key": "damage",
+            "label": "Damage",
+            "type": "counter",
+            "play": true
+          },
+          {
+            "key": "wound_threshold",
+            "label": "Wound threshold",
+            "type": "number"
+          },
+          {
+            "key": "wounds_taken",
+            "label": "Wounds taken",
+            "type": "number"
+          },
+          {
+            "key": "stress",
+            "label": "Stress",
+            "type": "counter",
+            "play": true
+          },
+          {
+            "key": "trauma_threshold",
+            "label": "Trauma threshold",
+            "type": "number"
+          }
+        ]
+      },
+      {
+        "key": "s_skills",
+        "title": "Skills",
+        "fields": [
+          {
+            "key": "skills",
+            "label": "Skills",
+            "type": "list",
+            "columns": [
+              {
+                "key": "skill",
+                "label": "Skill"
+              },
+              {
+                "key": "rating",
+                "label": "Rating"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "key": "s_attacks",
+        "title": "Attacks",
+        "fields": [
+          {
+            "key": "attacks",
+            "label": "Attacks",
+            "type": "list",
+            "columns": [
+              {
+                "key": "name",
+                "label": "Name"
+              },
+              {
+                "key": "skill",
+                "label": "Skill"
+              },
+              {
+                "key": "damage",
+                "label": "Damage"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "key": "s_more",
+        "title": "More",
+        "fields": [
+          {
+            "key": "ware",
+            "label": "Ware",
+            "type": "text",
+            "size": "full"
+          },
+          {
+            "key": "traits",
+            "label": "Traits",
+            "type": "text",
+            "size": "full"
+          },
+          {
+            "key": "notes",
+            "label": "Notes",
+            "type": "longtext"
+          }
+        ]
+      }
+    ]
+  }
+}

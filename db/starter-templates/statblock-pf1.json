@@ -1,0 +1,250 @@
+{
+  "name": "Pathfinder 1e / D&D 3.5 stat block",
+  "game": "Pathfinder",
+  "edition": "1e stat block",
+  "kind": "statblock",
+  "dice_game": "pf1",
+  "source": {
+    "title": "Pathfinder Roleplaying Game Reference Document (monster stat block format)",
+    "owner": "Paizo",
+    "url": "https://paizo.com/pathfinderRPG/prd/",
+    "licence": "OGL 1.0a"
+  },
+  "layout": {
+    "sections": [
+      {
+        "key": "s_overview",
+        "title": "Overview",
+        "compact": true,
+        "fields": [
+          {
+            "key": "type_line",
+            "label": "Alignment, size and type",
+            "type": "text",
+            "summary": true
+          },
+          {
+            "key": "cr",
+            "label": "CR",
+            "type": "text"
+          },
+          {
+            "key": "init",
+            "label": "Init",
+            "type": "text"
+          },
+          {
+            "key": "senses",
+            "label": "Senses",
+            "type": "text"
+          }
+        ]
+      },
+      {
+        "key": "s_defence",
+        "title": "Defence",
+        "compact": true,
+        "fields": [
+          {
+            "key": "ac",
+            "label": "AC",
+            "type": "number"
+          },
+          {
+            "key": "touch_and_flat_footed",
+            "label": "Touch and flat-footed",
+            "type": "text"
+          },
+          {
+            "key": "hp",
+            "label": "HP",
+            "type": "counter",
+            "play": true
+          },
+          {
+            "key": "hit_dice",
+            "label": "Hit dice",
+            "type": "text"
+          },
+          {
+            "key": "fort",
+            "label": "Fort",
+            "type": "text"
+          },
+          {
+            "key": "ref",
+            "label": "Ref",
+            "type": "text"
+          },
+          {
+            "key": "will",
+            "label": "Will",
+            "type": "text"
+          },
+          {
+            "key": "defensive_abilities",
+            "label": "Defensive abilities",
+            "type": "text"
+          },
+          {
+            "key": "speed",
+            "label": "Speed",
+            "type": "text"
+          },
+          {
+            "key": "space_and_reach",
+            "label": "Space and reach",
+            "type": "text"
+          }
+        ]
+      },
+      {
+        "key": "s_attacks",
+        "title": "Attacks",
+        "fields": [
+          {
+            "key": "attacks",
+            "label": "Attacks",
+            "type": "list",
+            "columns": [
+              {
+                "key": "name",
+                "label": "Name"
+              },
+              {
+                "key": "bonus",
+                "label": "Bonus"
+              },
+              {
+                "key": "damage",
+                "label": "Damage"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "key": "s_abilities",
+        "title": "Abilities",
+        "abilities": true,
+        "modifier": "dnd",
+        "fields": [
+          {
+            "key": "str",
+            "label": "Str",
+            "type": "number"
+          },
+          {
+            "key": "dex",
+            "label": "Dex",
+            "type": "number"
+          },
+          {
+            "key": "con",
+            "label": "Con",
+            "type": "number"
+          },
+          {
+            "key": "int",
+            "label": "Int",
+            "type": "number"
+          },
+          {
+            "key": "wis",
+            "label": "Wis",
+            "type": "number"
+          },
+          {
+            "key": "cha",
+            "label": "Cha",
+            "type": "number"
+          }
+        ]
+      },
+      {
+        "key": "s_statistics",
+        "title": "Statistics",
+        "compact": true,
+        "fields": [
+          {
+            "key": "base_attack",
+            "label": "Base attack",
+            "type": "text"
+          },
+          {
+            "key": "cmb",
+            "label": "CMB",
+            "type": "text"
+          },
+          {
+            "key": "cmd",
+            "label": "CMD",
+            "type": "text"
+          },
+          {
+            "key": "feats",
+            "label": "Feats",
+            "type": "text"
+          },
+          {
+            "key": "skills",
+            "label": "Skills",
+            "type": "text"
+          },
+          {
+            "key": "languages",
+            "label": "Languages",
+            "type": "text"
+          },
+          {
+            "key": "special_qualities",
+            "label": "Special qualities",
+            "type": "text"
+          }
+        ]
+      },
+      {
+        "key": "s_special_abilities",
+        "title": "Special abilities",
+        "fields": [
+          {
+            "key": "special_abilities",
+            "label": "Special abilities",
+            "type": "list",
+            "columns": [
+              {
+                "key": "name",
+                "label": "Name"
+              },
+              {
+                "key": "text",
+                "label": "Text"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "key": "s_spells",
+        "title": "Spells",
+        "fields": [
+          {
+            "key": "spells",
+            "label": "Spells",
+            "type": "list",
+            "columns": [
+              {
+                "key": "name",
+                "label": "Name"
+              },
+              {
+                "key": "notes",
+                "label": "Notes"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

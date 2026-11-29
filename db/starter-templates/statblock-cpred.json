@@ -1,0 +1,193 @@
+{
+  "name": "Cyberpunk RED stat block",
+  "game": "Cyberpunk RED",
+  "edition": "NPC stat block",
+  "kind": "statblock",
+  "dice_game": "cpred",
+  "source": {
+    "title": "Character Sheet (fillable) (character sheet, cut down for an NPC)",
+    "owner": "R. Talsorian Games",
+    "url": "https://rtalsoriangames.com/wp-content/uploads/2020/11/RTG-CPR-CharacterSheet-Fillable.pdf",
+    "licence": null
+  },
+  "layout": {
+    "sections": [
+      {
+        "key": "s_overview",
+        "title": "Overview",
+        "compact": true,
+        "fields": [
+          {
+            "key": "role",
+            "label": "Role",
+            "type": "text",
+            "summary": true
+          },
+          {
+            "key": "reputation",
+            "label": "Reputation",
+            "type": "text"
+          }
+        ]
+      },
+      {
+        "key": "s_stats",
+        "title": "Stats",
+        "abilities": true,
+        "fields": [
+          {
+            "key": "int",
+            "label": "INT",
+            "type": "number"
+          },
+          {
+            "key": "ref",
+            "label": "REF",
+            "type": "number"
+          },
+          {
+            "key": "dex",
+            "label": "DEX",
+            "type": "number"
+          },
+          {
+            "key": "tech",
+            "label": "TECH",
+            "type": "number"
+          },
+          {
+            "key": "cool",
+            "label": "COOL",
+            "type": "number"
+          },
+          {
+            "key": "will",
+            "label": "WILL",
+            "type": "number"
+          },
+          {
+            "key": "luck",
+            "label": "LUCK",
+            "type": "number"
+          },
+          {
+            "key": "move",
+            "label": "MOVE",
+            "type": "number"
+          },
+          {
+            "key": "body",
+            "label": "BODY",
+            "type": "number"
+          },
+          {
+            "key": "emp",
+            "label": "EMP",
+            "type": "number"
+          }
+        ]
+      },
+      {
+        "key": "s_vitals",
+        "title": "Vitals",
+        "compact": true,
+        "fields": [
+          {
+            "key": "hit_points",
+            "label": "Hit Points",
+            "type": "counter",
+            "play": true
+          },
+          {
+            "key": "seriously_wounded",
+            "label": "Seriously Wounded",
+            "type": "number"
+          },
+          {
+            "key": "death_save",
+            "label": "Death Save",
+            "type": "number"
+          },
+          {
+            "key": "armor_sp",
+            "label": "Armor SP (head / body)",
+            "type": "text"
+          }
+        ]
+      },
+      {
+        "key": "s_weapons",
+        "title": "Weapons",
+        "fields": [
+          {
+            "key": "weapons",
+            "label": "Weapons",
+            "type": "list",
+            "columns": [
+              {
+                "key": "weapon",
+                "label": "Weapon"
+              },
+              {
+                "key": "damage",
+                "label": "Damage"
+              },
+              {
+                "key": "rof",
+                "label": "ROF"
+              },
+              {
+                "key": "notes",
+                "label": "Notes"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "key": "s_skills",
+        "title": "Skills",
+        "fields": [
+          {
+            "key": "skills",
+            "label": "Skills",
+            "type": "list",
+            "columns": [
+              {
+                "key": "skill",
+                "label": "Skill"
+              },
+              {
+                "key": "base",
+                "label": "Base"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "key": "s_more",
+        "title": "More",
+        "fields": [
+          {
+            "key": "cyberware",
+            "label": "Cyberware",
+            "type": "text",
+            "size": "full"
+          },
+          {
+            "key": "gear",
+            "label": "Gear",
+            "type": "text",
+            "size": "full"
+          },
+          {
+            "key": "notes",
+            "label": "Notes",
+            "type": "longtext"
+          }
+        ]
+      }
+    ]
+  }
+}

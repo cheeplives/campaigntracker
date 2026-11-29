@@ -1,0 +1,131 @@
+{
+  "name": "Fate NPC",
+  "game": "Fate Core",
+  "edition": "NPC",
+  "kind": "statblock",
+  "dice_game": "fate",
+  "source": {
+    "title": "Fate Core System Reference Document (NPC format)",
+    "owner": "Evil Hat Productions",
+    "url": "https://fate-srd.com/",
+    "licence": "CC BY 3.0"
+  },
+  "layout": {
+    "sections": [
+      {
+        "key": "s_overview",
+        "title": "Overview",
+        "compact": true,
+        "fields": [
+          {
+            "key": "kind",
+            "label": "Kind",
+            "type": "choice",
+            "options": [
+              "Nameless",
+              "Supporting",
+              "Main"
+            ],
+            "summary": true
+          },
+          {
+            "key": "fate_points",
+            "label": "Fate points",
+            "type": "counter",
+            "play": true
+          },
+          {
+            "key": "physical_stress",
+            "label": "Physical stress",
+            "type": "pips",
+            "count": 4,
+            "play": true
+          },
+          {
+            "key": "mental_stress",
+            "label": "Mental stress",
+            "type": "pips",
+            "count": 4,
+            "play": true
+          }
+        ]
+      },
+      {
+        "key": "s_aspects",
+        "title": "Aspects",
+        "fields": [
+          {
+            "key": "aspects",
+            "label": "Aspects",
+            "type": "list",
+            "columns": [
+              {
+                "key": "aspect",
+                "label": "Aspect"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "key": "s_skills",
+        "title": "Skills",
+        "fields": [
+          {
+            "key": "skills",
+            "label": "Skills",
+            "type": "list",
+            "columns": [
+              {
+                "key": "skill",
+                "label": "Skill"
+              },
+              {
+                "key": "rating",
+                "label": "Rating"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "key": "s_stunts",
+        "title": "Stunts",
+        "fields": [
+          {
+            "key": "stunts",
+            "label": "Stunts",
+            "type": "list",
+            "columns": [
+              {
+                "key": "name",
+                "label": "Name"
+              },
+              {
+                "key": "text",
+                "label": "Text"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "key": "s_more",
+        "title": "More",
+        "fields": [
+          {
+            "key": "consequences",
+            "label": "Consequences",
+            "type": "text",
+            "size": "full"
+          },
+          {
+            "key": "notes",
+            "label": "Notes",
+            "type": "longtext"
+          }
+        ]
+      }
+    ]
+  }
+}

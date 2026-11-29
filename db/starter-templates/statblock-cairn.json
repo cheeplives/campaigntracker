@@ -1,0 +1,104 @@
+{
+  "name": "Cairn monster",
+  "game": "Cairn",
+  "edition": "Monster (also for Into the Odd)",
+  "kind": "statblock",
+  "dice_game": "cairn",
+  "source": {
+    "title": "Cairn (monster format)",
+    "owner": "Yochai Gal",
+    "url": "https://cairnrpg.com/",
+    "licence": "CC BY-SA 4.0"
+  },
+  "layout": {
+    "sections": [
+      {
+        "key": "s_overview",
+        "title": "Overview",
+        "compact": true,
+        "fields": [
+          {
+            "key": "hp",
+            "label": "HP",
+            "type": "counter",
+            "play": true
+          },
+          {
+            "key": "armor",
+            "label": "Armor",
+            "type": "number"
+          }
+        ]
+      },
+      {
+        "key": "s_abilities",
+        "title": "Abilities",
+        "abilities": true,
+        "fields": [
+          {
+            "key": "str",
+            "label": "STR",
+            "type": "counter",
+            "play": true
+          },
+          {
+            "key": "dex",
+            "label": "DEX",
+            "type": "counter",
+            "play": true
+          },
+          {
+            "key": "wil",
+            "label": "WIL",
+            "type": "counter",
+            "play": true
+          }
+        ]
+      },
+      {
+        "key": "s_attacks",
+        "title": "Attacks",
+        "fields": [
+          {
+            "key": "attacks",
+            "label": "Attacks",
+            "type": "list",
+            "columns": [
+              {
+                "key": "name",
+                "label": "Name"
+              },
+              {
+                "key": "damage",
+                "label": "Damage"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "key": "s_more",
+        "title": "More",
+        "fields": [
+          {
+            "key": "details",
+            "label": "Details",
+            "type": "text",
+            "size": "full"
+          },
+          {
+            "key": "critical_damage",
+            "label": "Critical damage",
+            "type": "text",
+            "size": "full"
+          },
+          {
+            "key": "notes",
+            "label": "Notes",
+            "type": "longtext"
+          }
+        ]
+      }
+    ]
+  }
+}

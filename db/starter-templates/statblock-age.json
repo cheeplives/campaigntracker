@@ -1,0 +1,157 @@
+{
+  "name": "AGE system stat block",
+  "game": "AGE system",
+  "edition": "NPC stat block",
+  "kind": "statblock",
+  "dice_game": "age",
+  "source": {
+    "title": "Fantasy AGE 2E Form-Fillable Character Sheet (character sheet, cut down for an NPC)",
+    "owner": "Green Ronin Publishing",
+    "url": "https://freeronin.com/fantasy-age-rpg/GRR6101_Fantasy_AGE2_FormFillableCharacterSheet.pdf",
+    "licence": null
+  },
+  "layout": {
+    "sections": [
+      {
+        "key": "s_abilities",
+        "title": "Abilities",
+        "abilities": true,
+        "fields": [
+          {
+            "key": "accuracy",
+            "label": "Accuracy",
+            "type": "number"
+          },
+          {
+            "key": "communication",
+            "label": "Communication",
+            "type": "number"
+          },
+          {
+            "key": "constitution",
+            "label": "Constitution",
+            "type": "number"
+          },
+          {
+            "key": "dexterity",
+            "label": "Dexterity",
+            "type": "number"
+          },
+          {
+            "key": "fighting",
+            "label": "Fighting",
+            "type": "number"
+          },
+          {
+            "key": "intelligence",
+            "label": "Intelligence",
+            "type": "number"
+          },
+          {
+            "key": "perception",
+            "label": "Perception",
+            "type": "number"
+          },
+          {
+            "key": "strength",
+            "label": "Strength",
+            "type": "number"
+          },
+          {
+            "key": "willpower",
+            "label": "Willpower",
+            "type": "number"
+          }
+        ]
+      },
+      {
+        "key": "s_vitals",
+        "title": "Vitals",
+        "compact": true,
+        "fields": [
+          {
+            "key": "health",
+            "label": "Health",
+            "type": "counter",
+            "play": true
+          },
+          {
+            "key": "defense",
+            "label": "Defense",
+            "type": "number"
+          },
+          {
+            "key": "armor_rating",
+            "label": "Armor Rating",
+            "type": "number"
+          },
+          {
+            "key": "speed",
+            "label": "Speed",
+            "type": "number"
+          }
+        ]
+      },
+      {
+        "key": "s_weapons",
+        "title": "Weapons",
+        "fields": [
+          {
+            "key": "weapons",
+            "label": "Weapons",
+            "type": "list",
+            "columns": [
+              {
+                "key": "weapon",
+                "label": "Weapon"
+              },
+              {
+                "key": "attack_roll",
+                "label": "Attack Roll"
+              },
+              {
+                "key": "damage",
+                "label": "Damage"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "key": "s_more",
+        "title": "More",
+        "fields": [
+          {
+            "key": "focuses",
+            "label": "Focuses",
+            "type": "text",
+            "size": "full"
+          },
+          {
+            "key": "talents",
+            "label": "Talents",
+            "type": "text",
+            "size": "full"
+          },
+          {
+            "key": "special_features",
+            "label": "Special Features",
+            "type": "text",
+            "size": "full"
+          },
+          {
+            "key": "favorite_stunts",
+            "label": "Favorite Stunts",
+            "type": "text",
+            "size": "full"
+          },
+          {
+            "key": "notes",
+            "label": "Notes",
+            "type": "longtext"
+          }
+        ]
+      }
+    ]
+  }
+}

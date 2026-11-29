@@ -1,0 +1,79 @@
+{
+  "name": "Ironsworn foe",
+  "game": "Ironsworn",
+  "edition": "Foe or NPC",
+  "kind": "statblock",
+  "dice_game": "ironsworn",
+  "source": {
+    "title": "Ironsworn (foe and NPC format)",
+    "owner": "Shawn Tomkin",
+    "url": "https://www.ironswornrpg.com/",
+    "licence": "CC BY 4.0"
+  },
+  "layout": {
+    "sections": [
+      {
+        "key": "s_overview",
+        "title": "Overview",
+        "compact": true,
+        "fields": [
+          {
+            "key": "rank",
+            "label": "Rank",
+            "type": "choice",
+            "options": [
+              "Troublesome",
+              "Dangerous",
+              "Formidable",
+              "Extreme",
+              "Epic"
+            ],
+            "summary": true
+          },
+          {
+            "key": "progress",
+            "label": "Progress",
+            "type": "pips",
+            "count": 10,
+            "play": true
+          }
+        ]
+      },
+      {
+        "key": "s_details",
+        "title": "Details",
+        "fields": [
+          {
+            "key": "features",
+            "label": "Features",
+            "type": "text",
+            "size": "full"
+          },
+          {
+            "key": "drives",
+            "label": "Drives",
+            "type": "text",
+            "size": "full"
+          },
+          {
+            "key": "tactics",
+            "label": "Tactics",
+            "type": "text",
+            "size": "full"
+          }
+        ]
+      },
+      {
+        "key": "s_more",
+        "title": "More",
+        "fields": [
+          {
+            "key": "notes",
+            "label": "Notes",
+            "type": "longtext"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -166,6 +166,8 @@ test("a GM switches the assistant on, writes the guide, and accepts what Claude 
 
   // the entry's page: the button opens the panel, which offers a start
   await page.goto(`index.html#/c/${cid}/encyclopedia/${mara}`);
+  // the settings page stays up until the entry has loaded, and its Save button has "assistant" in its name too
+  await expect(page.getByRole("heading", { name: "Mara Hoffmann", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Assistant" }).click();
   const panel = page.getByRole("complementary", { name: "Assistant" });
   await expect(panel.locator(".asst-read")).toHaveText("About Mara Hoffmann and whatever else it needs to read");

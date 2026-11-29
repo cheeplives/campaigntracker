@@ -1,0 +1,71 @@
+{
+  "name": "Knave monster",
+  "game": "Knave",
+  "edition": "Monster",
+  "kind": "statblock",
+  "dice_game": "knave",
+  "source": {
+    "title": "Knave (monster format)",
+    "owner": "Ben Milton, Questing Beast",
+    "url": "https://questingbeast.itch.io/knave",
+    "licence": "CC BY 4.0"
+  },
+  "layout": {
+    "sections": [
+      {
+        "key": "s_overview",
+        "title": "Overview",
+        "compact": true,
+        "fields": [
+          {
+            "key": "level",
+            "label": "Level",
+            "type": "text"
+          },
+          {
+            "key": "hp",
+            "label": "HP",
+            "type": "counter",
+            "play": true
+          },
+          {
+            "key": "ac",
+            "label": "AC",
+            "type": "number"
+          },
+          {
+            "key": "attack",
+            "label": "Attack",
+            "type": "text"
+          },
+          {
+            "key": "movement",
+            "label": "Movement",
+            "type": "text"
+          },
+          {
+            "key": "morale",
+            "label": "Morale",
+            "type": "number"
+          },
+          {
+            "key": "number_appearing",
+            "label": "Number appearing",
+            "type": "text"
+          }
+        ]
+      },
+      {
+        "key": "s_more",
+        "title": "More",
+        "fields": [
+          {
+            "key": "notes",
+            "label": "Notes",
+            "type": "longtext"
+          }
+        ]
+      }
+    ]
+  }
+}

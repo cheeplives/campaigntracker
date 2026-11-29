@@ -1,0 +1,124 @@
+{
+  "name": "Shadowdark monster",
+  "game": "Shadowdark",
+  "edition": "Monster",
+  "kind": "statblock",
+  "dice_game": "shadowdark",
+  "source": {
+    "title": "Shadowdark RPG (monster format)",
+    "owner": "The Arcane Library",
+    "url": "https://www.thearcanelibrary.com/pages/shadowdark",
+    "licence": "Shadowdark RPG Third-Party License"
+  },
+  "layout": {
+    "sections": [
+      {
+        "key": "s_overview",
+        "title": "Overview",
+        "compact": true,
+        "fields": [
+          {
+            "key": "ac",
+            "label": "AC",
+            "type": "number"
+          },
+          {
+            "key": "hp",
+            "label": "HP",
+            "type": "counter",
+            "play": true
+          },
+          {
+            "key": "atk",
+            "label": "ATK",
+            "type": "text"
+          },
+          {
+            "key": "mv",
+            "label": "MV",
+            "type": "text"
+          },
+          {
+            "key": "al",
+            "label": "AL",
+            "type": "text"
+          },
+          {
+            "key": "lv",
+            "label": "LV",
+            "type": "text"
+          }
+        ]
+      },
+      {
+        "key": "s_modifiers",
+        "title": "Modifiers",
+        "abilities": true,
+        "fields": [
+          {
+            "key": "s",
+            "label": "S",
+            "type": "text"
+          },
+          {
+            "key": "d",
+            "label": "D",
+            "type": "text"
+          },
+          {
+            "key": "c",
+            "label": "C",
+            "type": "text"
+          },
+          {
+            "key": "i",
+            "label": "I",
+            "type": "text"
+          },
+          {
+            "key": "w",
+            "label": "W",
+            "type": "text"
+          },
+          {
+            "key": "ch",
+            "label": "Ch",
+            "type": "text"
+          }
+        ]
+      },
+      {
+        "key": "s_talents",
+        "title": "Talents",
+        "fields": [
+          {
+            "key": "talents",
+            "label": "Talents",
+            "type": "list",
+            "columns": [
+              {
+                "key": "name",
+                "label": "Name"
+              },
+              {
+                "key": "text",
+                "label": "Text"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "key": "s_more",
+        "title": "More",
+        "fields": [
+          {
+            "key": "notes",
+            "label": "Notes",
+            "type": "longtext"
+          }
+        ]
+      }
+    ]
+  }
+}
