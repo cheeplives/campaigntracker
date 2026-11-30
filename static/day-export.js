@@ -115,7 +115,7 @@ const DayExport = (() => {
         const tags = (e.tags || []).length ? `Tags: ${e.tags.map(t => t.name).join(', ')}` : null;
         L.push(`*${[shifts, span, tags, Number(e.is_secret) ? 'Secret (GM only)' : null, `added by ${who(e)}`].filter(Boolean).join(' · ')}*`);
         L.push('');
-        if (has(e.body)) { L.push(text(e.body)); L.push(''); }
+        if (has(e.body)) { L.push(note(e.body, e.body_format)); L.push(''); }
         for (const n of e.notes || []) L.push(`- ${text(n.body).replace(/\n/g, '\n  ')} — *${who(n)}, ${n.created_at}*`);
         if ((e.notes || []).length) L.push('');
       }

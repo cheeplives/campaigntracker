@@ -119,7 +119,7 @@
           has(e.end_day) && Number(e.end_day) !== Number(e.abs_day) ? `until ${day(e.end_day)}` : '',
           (eventTags.get(Number(e.id)) || []).length ? `Tags: ${eventTags.get(Number(e.id)).join(', ')}` : ''].filter(has);
         if (about.length) L.push(`*${about.join(' · ')}*`, '');
-        if (has(e.body)) L.push(rich(e.body), '');
+        if (has(e.body)) L.push(rich(e.body, e.body_format === 'html' ? 'html' : undefined), '');
         for (const n of eventNotes.get(Number(e.id)) || []) L.push(`- **${mdText(who(n.user_id) || 'A player')}:** ${text(n.body)}`);
         L.push('');
       }

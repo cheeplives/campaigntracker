@@ -3170,3 +3170,8 @@ dialog.kit-dialog.year-dialog { width: min(820px, calc(100vw - 32px)); max-heigh
   body.print-calendar .mlrow { break-inside: avoid; background: #fff; color: #000; opacity: 1; box-shadow: none; }
   body.print-calendar .cal-layout, body.print-calendar .cal-png { display: none; }
 }
+
+/* An event's Details: the rich text editor in the event form, shorter than a day's notes, and the text as it reads */
+.event.editing .ev-details { margin: 6px 0 10px; }
+.event.editing .ev-details .rt-editor .ql-editor { min-height: 96px; }
+.event .ev-body { margin: 6px 0; }

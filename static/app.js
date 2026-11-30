@@ -3926,7 +3926,7 @@
         el('small', { class: 'muted' }, shiftRange(e), span)),
       mapLinks('event_id', Number(e.id)),
       e.tags?.length ? el('div', { class: 'etags' }, e.tags.map(tagChip)) : null,
-      e.body ? el('p', { class: 'pre' }, linked(e.body)) : null,
+      !e.body ? null : e.body_format === 'html' ? linkedNote(e.body, 'html', 'ev-body') : el('p', { class: 'pre' }, linked(e.body)),
       el('small', { class: 'muted' }, 'Added by ', byline(e)),
       (isGM() || mine) ? el('div', { class: 'row' },
         btn('Edit', () => box.replaceWith(eventForm(d, e)), 'small', 'Change this event'),
@@ -4149,6 +4149,8 @@
     const title = field('Title', el('input', { name: 'title', value: e.title || '', required: true, maxlength: 200 }));
     title.classList.add('ev-title');
     const secret = isGM() ? el('input', { type: 'checkbox', name: 'is_secret', checked: !!Number(e.is_secret) }) : null;
+    // Details are rich text, like a day's notes. There is no GM only paragraph here: an event is secret as a whole.
+    const details = RichText.editor({ text: e.body || '', format: e.body_format || 'plain', label: 'Details', placeholder: 'What happened, who was there, what came of it', mentions: encMentions() });
     // Two short lines above the tags: what and when (the title, the day, how long), then the time of day and GM only
     const f = el('form', { class: 'event editing' },
       el('div', { class: 'ev-top' },
@@ -4160,7 +4162,7 @@
         startField, endField,
         secret ? el('span', { class: 'inline ev-secret' }, lockBox(secret, 'players won\'t see this event or its notes'), el('span', { class: 'lbl' }, 'GM only')) : null),
       tags.node,
-      field('Details', el('textarea', { name: 'body', 'data-mention': true, rows: 4, value: e.body || '' })),
+      el('div', { class: 'ev-details' }, el('span', { class: 'lbl' }, 'Details'), details.node),
       pinIt ? el('label', { class: 'inline small', 'data-tip': `Put a pin for this event on ${opt.pinAt.map_name}, at the party's marker` }, pinIt, ` 📍 Pin it where the party is, on ${opt.pinAt.map_name}`) : null,
       el('div', { class: 'row' }, el('button', { class: 'primary small' }, e.id ? 'Save event' : 'Add event'), btn('Cancel', () => route(), 'small')));
     f.addEventListener('submit', async ev => {
@@ -4168,12 +4170,12 @@
       const v = formData(f), n = Math.max(1, Number(v.lasts) || 1);
       const timed = !allDay.checked;
       if (timed && n === 1 && Number(shiftEnd.value) < Number(shiftStart.value)) { toast(`${Word()} End is before ${Word()} Start`, true); return; }
-      const picked = tags.get();
+      const picked = tags.get(), body = details.value();
       const from = dayPick ? dayPick.getAbs() : start;
       try {
         const saved = await post('event_save', { id: e.id, abs_day: from, end_day: n > 1 ? from + n - 1 : null,
           shift: timed ? shiftStart.value : null, shift_end: timed ? shiftEnd.value : null,
-          title: v.title, body: v.body, is_secret: v.is_secret, tags: picked }, S.camp.id);
+          title: v.title, body: body.text, body_format: body.format, is_secret: v.is_secret, tags: picked }, S.camp.id);
         if (pinIt?.checked) {
           try {
             await post('pin_save', { map_id: opt.pinAt.map_id, x: opt.pinAt.x, y: opt.pinAt.y, kind: 'event', event_id: saved.id }, S.camp.id);
@@ -4182,7 +4184,8 @@
         }
         for (const t of picked) if (!S.tags.some(x => x.name.toLowerCase() === t.name.toLowerCase())) S.tags.push(t);
         toast('Event saved'); route();
-        offerNouns([{ text: `${v.title}\n${v.body}`, title: true, secret: isGM() && !!v.is_secret, label: `event "${v.title}"` }]);
+        offerNouns([{ text: v.title, title: true, secret: isGM() && !!v.is_secret, label: `event "${v.title}"` },
+          { text: body.text, format: body.format, secret: isGM() && !!v.is_secret, label: `event "${v.title}"` }]);
       } catch (err) { toast(err.message, true); }
     });
     return f;

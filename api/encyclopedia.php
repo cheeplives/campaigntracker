@@ -299,11 +299,11 @@ function encyclopedia_action(string $action): void {
         $st = db()->prepare('SELECT abs_day, shift, body FROM shift_notes WHERE campaign_id=? ORDER BY abs_day, shift, id');
         $st->execute([$cid]);
         foreach ($st->fetchAll() as $n) $add(['kind' => 'shift_note', 'abs_day' => (int)$n['abs_day'], 'shift' => (int)$n['shift']], $n['body']);
-        $st = db()->prepare('SELECT id, abs_day, title, body, is_secret FROM events WHERE campaign_id=?' . ($isGm ? '' : ' AND is_secret=0') . ' ORDER BY abs_day, id');
+        $st = db()->prepare('SELECT id, abs_day, title, body, body_format, is_secret FROM events WHERE campaign_id=?' . ($isGm ? '' : ' AND is_secret=0') . ' ORDER BY abs_day, id');
         $st->execute([$cid]);
         foreach ($st->fetchAll() as $e) {
             $src = ['kind' => 'event', 'id' => (int)$e['id'], 'abs_day' => (int)$e['abs_day'], 'title' => $e['title']];
-            $add($src, trim($e['title'] . "\n" . $e['body']), (bool)$e['is_secret']);
+            $add($src, trim($e['title'] . "\n" . day_note_text($e['body'], $e['body_format'])), (bool)$e['is_secret']);
         }
         $st = db()->prepare('SELECT e.id, e.abs_day, e.title, e.is_secret, n.body FROM event_notes n JOIN events e ON e.id=n.event_id
             WHERE e.campaign_id=?' . ($isGm ? '' : ' AND e.is_secret=0') . ' ORDER BY e.abs_day, n.id');
