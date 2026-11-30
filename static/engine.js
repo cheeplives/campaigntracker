@@ -366,8 +366,37 @@
   const SEASON_TYPES = ['spring', 'summer', 'autumn', 'winter', 'none'];
   const SEASON_FLIP = { spring: 'autumn', summer: 'winter', autumn: 'spring', winter: 'summer' };
 
-  /** Season start days of a year, sorted by day-of-year. */
+  /**
+   * Whether the seasons go by length and drift: cal.seasonMode is 'length' and every season has a length in days
+   * (which may be a fraction). They then follow one another in a round of their own from absolute day
+   * cal.seasonStart, whatever the year's length, so their dates move from year to year.
+   */
+  function seasonsDrift(cal) {
+    return cal.seasonMode === 'length' && (cal.seasons || []).length > 0 && cal.seasons.every(s => Number(s.length) > 0);
+  }
+  /** The length in days of one round of drifting seasons. */
+  function seasonRound(cal) { return cal.seasons.reduce((a, s) => a + Number(s.length), 0); }
+  /** The drifting season at the start of day d: { index, from, to }, its place in cal.seasons and the days it runs over. */
+  function seasonSpan(cal, d) {
+    const total = seasonRound(cal), start = Number(cal.seasonStart) || 0;
+    let from = start + Math.floor((d - start) / total) * total;
+    for (let i = 0; ; i++) {
+      const len = Number(cal.seasons[i].length);
+      if (d < from + len || i === cal.seasons.length - 1) return { index: i, from, to: from + len };
+      from += len;
+    }
+  }
+  /** Season start days of a year, sorted by day-of-year. Drifting seasons give each start that falls in the year, so a
+   * season may be there twice, or not at all. */
   function seasonStarts(cal, year) {
+    if (seasonsDrift(cal)) {
+      const y0 = yearStart(cal, year), end = y0 + yearLength(cal, year), out = [];
+      for (let sp = seasonSpan(cal, y0), guard = 0; sp.from < end && guard < 5000; sp = seasonSpan(cal, Math.max(Math.ceil(sp.to), Math.ceil(sp.from) + 1)), guard++) {
+        const at = Math.ceil(sp.from);
+        if (at >= y0 && at < end && seasonSpan(cal, at).index === sp.index) { const p = fromAbs(cal, at); out.push({ s: cal.seasons[sp.index], month: p.month, day: p.day, doy: at - y0 }); }
+      }
+      return out;
+    }
     return (cal.seasons || []).map(s => {
       const m = clamp(Number(s.month) || 0, 0, cal.months.length - 1);
       const day = clamp(Number(s.day) || 1, 1, monthLength(cal, year, m));
@@ -381,10 +410,14 @@
    */
   function season(cal, d, hemisphere) {
     if (!(cal.seasons || []).length) return { name: '', type: 'none' };
-    const p = fromAbs(cal, d);
-    const starts = seasonStarts(cal, p.year);
-    let cur = starts[starts.length - 1].s; // wraps from previous year
-    for (const x of starts) if (x.doy <= p.doy) cur = x.s;
+    let cur;
+    if (seasonsDrift(cal)) cur = cal.seasons[seasonSpan(cal, d).index];
+    else {
+      const p = fromAbs(cal, d);
+      const starts = seasonStarts(cal, p.year);
+      cur = starts[starts.length - 1].s; // wraps from previous year
+      for (const x of starts) if (x.doy <= p.doy) cur = x.s;
+    }
     let name = cur.name, type = cur.type || 'none';
     if (hemisphere && hemisphere !== (cal.hemisphere || 'north') && SEASON_FLIP[type]) {
       type = SEASON_FLIP[type];
@@ -434,6 +467,26 @@
   function sunTimes(cal, d, hemisphere) {
     if (!(cal.seasons || []).some(s => parseClock(s.sunrise) !== null && parseClock(s.sunset) !== null)) return null;
     const H = Number(cal.hoursPerDay) || 24;
+    if (seasonsDrift(cal)) {
+      // drifting seasons: blend from the last season start with times to the next, along the round
+      const total = seasonRound(cal), start = Number(cal.seasonStart) || 0;
+      if (hemisphere && hemisphere !== (cal.hemisphere || 'north')) d += total / 2;
+      const base = start + Math.floor((d - start) / total) * total, pts = [];
+      for (const turn of [-1, 0, 1]) {
+        let at = base + turn * total;
+        for (const s of cal.seasons) {
+          const r = parseClock(s.sunrise), t = parseClock(s.sunset);
+          if (r !== null && t !== null) pts.push({ at, r, s: t });
+          at += Number(s.length);
+        }
+      }
+      let a = pts[0], b = pts[pts.length - 1];
+      for (const x of pts) if (x.at <= d) a = x;
+      for (let i = pts.length - 1; i >= 0; i--) if (pts[i].at > d) b = pts[i];
+      const f = b.at > a.at ? (d - a.at) / (b.at - a.at) : 0;
+      const sunrise = clamp(a.r + (b.r - a.r) * f, 0, H), sunset = clamp(a.s + (b.s - a.s) * f, 0, H);
+      return { sunrise, sunset, daylight: Math.max(0, sunset - sunrise) };
+    }
     let p = fromAbs(cal, d);
     if (hemisphere && hemisphere !== (cal.hemisphere || 'north')) p = fromAbs(cal, d + Math.floor(yearLength(cal, p.year) / 2));
     const len = yearLength(cal, p.year);
@@ -2908,7 +2961,7 @@
     SHIFT_KEYS, SHIFT_ACTIONS, SHIFT_ACTION_GROUPS, addShiftAction, isOnTheMove, VIS_LABELS, WEATHER, WIND, CLIMATES, PRESETS, presetOptions,
     prep, shiftNames, quarterNames, TIME_MODES, timeMode, slotsPerDay, slotHours, slotWord, slotQuarter, slotsFromQuarters, isLeap, monthLeaps, leapTerms, calendarStats, yearNumber, yearFromNumber, cycleList, cyclesOf, yearStart, yearLength, monthLength, fromAbs, toAbs, weekday, weekLength, maxWeekdaysInMonth, ordinal,
     eraList, eraOf, eraYear, yearLabel, fmtDate, parseDate, fmtShift, addMonths, SEASON_TYPES, season, seasonStarts, monthSeasons, parseClock, fmtClock, sunTimes, sunLight, moons, allMoons, moonPhase, MOON_PHASES, sunEvents, sunEventsOn, SUN_EVENTS, holidayStartsOn, randomCalendar, tempWord, TEMP_WORDS, moonPhaseDay, isRedMoon, redMoonBearing, RED_MOON_POINTS, holidaysOn, holidayActive,
-    genWeather, yearProfile, slotSpan, moonSteps, moonPattern, MOON_STEPS_MIN, MOON_STEPS_MAX, shiftWeather, weatherLabel, WIND_SPEEDS, windSpeed, PRECIP_RATES, precipRate, GROUND_DAYS, GROUND_PRESETS, groundConditions, groundLabel, openAir, withOverrides, outlook, outlookWords, TEMP_UNITS, isImperial, fmtTemp, toTempUnit, fromTempUnit, visibility, climateFor, mod,
+    seasonsDrift, seasonSpan, seasonRound, genWeather, yearProfile, slotSpan, moonSteps, moonPattern, MOON_STEPS_MIN, MOON_STEPS_MAX, shiftWeather, weatherLabel, WIND_SPEEDS, windSpeed, PRECIP_RATES, precipRate, GROUND_DAYS, GROUND_PRESETS, groundConditions, groundLabel, openAir, withOverrides, outlook, outlookWords, TEMP_UNITS, isImperial, fmtTemp, toTempUnit, fromTempUnit, visibility, climateFor, mod,
     KOPPEN, KOPPEN_GROUPS, KOPPEN_LETTERS, KOPPEN_SEASONS, WET_LABELS, koppenBase, koppenClimate, koppenCode, buildClimate, baselineWeights, describeBaseline,
     tuningDefaults, mergeTuning, tuningChanges, tuningProblem, setTuning, OUTDOOR_WEATHER, GROUND_WET_STEPS, GROUND_SNOW_STEPS,
     travel, fmtDuration, hoursToShifts, HYPERDRIVE_CLASSES, HYPER_ROUTES, HYPER_TRIPS, SOURCES, SPEEDS, SYSTEMS, DIST_UNITS, AU, LY, GENRES, SPEED_MODES, GENRE_MODES, genreOf, speedSamples, spaceDistances, STARS, starDistance,
