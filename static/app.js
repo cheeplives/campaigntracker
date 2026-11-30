@@ -680,6 +680,154 @@
     }
     return el('span', { class: 'moon-glyph' }, svg);
   }
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+  /** An SVG element with attributes and children (strings become text). */
+  function svgEl(tag, attrs, ...kids) {
+    const x = document.createElementNS(SVG_NS, tag);
+    for (const [k, v] of Object.entries(attrs || {})) if (v !== null && v !== undefined) x.setAttribute(k, v);
+    x.append(...kids.flat().filter(k => k !== null && k !== undefined));
+    return x;
+  }
+  /**
+   * A small clock face for a shift or hour: the whole day once round, noon at the top and midnight at the bottom, so the
+   * sun climbs up the left and down the right. The night is shaded when the seasons give sun times, and the slot looked
+   * at is the marked stretch of the rim, with a hand to its middle.
+   */
+  function dayDial(c, slot, sun) {
+    const H = Number(c.hoursPerDay) || 24, R = 20, C = 24;
+    const at = (h, r = R) => { const a = (h / H - 0.5) * 2 * Math.PI; return [(C + r * Math.sin(a)).toFixed(2), (C - r * Math.cos(a)).toFixed(2)]; };
+    const arc = (from, to, r = R) => `M${at(from, r).join(' ')} A${r} ${r} 0 ${to - from > H / 2 ? 1 : 0} 1 ${at(to, r).join(' ')}`;
+    const [from, to] = E.slotSpan(c, slot), mid = (from + to) / 2;
+    const clock = h => E.fmtClock(E.mod(h, H));
+    const label = `${E.shiftNames(c)[slot]}: ${clock(from)} to ${clock(to)}.${sun ? ` Sunrise ${E.fmtClock(sun.sunrise)}, sunset ${E.fmtClock(sun.sunset)}.` : ''}`;
+    const svg = svgEl('svg', { viewBox: '0 0 48 48', class: 'day-dial-svg', 'aria-hidden': 'true' },
+      svgEl('circle', { cx: C, cy: C, r: R, class: 'dd-face' }),
+      // the dark part of the day: from sunset round through midnight to sunrise
+      sun && sun.daylight > 0 && sun.daylight < H ? svgEl('path', { d: `${arc(sun.sunset, sun.sunrise + H)} L${C} ${C} Z`, class: 'dd-night' }) : null,
+      [0, 1, 2, 3].map(q => svgEl('line', { x1: at(q * H / 4, R - 3)[0], y1: at(q * H / 4, R - 3)[1], x2: at(q * H / 4)[0], y2: at(q * H / 4)[1], class: 'dd-tick' })),
+      svgEl('circle', { cx: C, cy: C, r: R, class: 'dd-rim' }),
+      svgEl('path', { d: arc(from, to), class: 'dd-now' }),
+      svgEl('line', { x1: C, y1: C, x2: at(mid, R - 6)[0], y2: at(mid, R - 6)[1], class: 'dd-hand' }),
+      svgEl('circle', { cx: C, cy: C, r: 1.6, class: 'dd-hub' }));
+    return el('span', { class: 'day-dial', role: 'img', 'aria-label': label, 'data-tip': `${label}\nThe whole day once round: noon at the top, midnight at the bottom.${sun ? ' The shaded part is the night.' : ''}` }, svg);
+  }
+
+  /**
+   * A region's year as three small graphs over the same days: the range of daytime highs, how many days bring rain or
+   * snow, and the hours of daylight. It draws what the weather engine rolls from (E.yearProfile), so nothing is random.
+   */
+  function yearGraph(region, year) {
+    const c = cal(), prof = E.yearProfile(c, region, year), n = prof.days.length;
+    const show = tempShow(), wordsOnly = show === 'words', unit = wordsOnly || show === 'none' ? 'C' : String(show).split(':')[0];
+    const W = 720, L = 58, Rm = 14, pw = W - L - Rm, PH = 84, TOP = 16, HEAD = 24, GAP = 16;
+    const x = i => L + i / n * pw;
+    const hours = Number(c.hoursPerDay) || 24, pct = v => `${Math.round(v * 100)}%`;
+    const nice = (lo, hi) => { // a tidy scale of at most four steps covering lo..hi
+      const step = [1, 2, 5, 10, 20, 25, 50, 100, 200, 500].find(s => (hi - lo) / s <= 3) || 1000;
+      const a = Math.floor(lo / step) * step, b = Math.max(a + step, Math.ceil(hi / step) * step);
+      return { a, b, ticks: Array.from({ length: Math.round((b - a) / step) + 1 }, (_, k) => a + k * step) };
+    };
+    // a run of days sharing a value becomes one step
+    const steps = (get, y) => {
+      let d = '';
+      prof.days.forEach((day, i) => { const v = y(get(day)).toFixed(1); d += `${i ? 'L' : 'M'}${x(i).toFixed(1)} ${v} L${x(i + 1).toFixed(1)} ${v} `; });
+      return d.trim();
+    };
+    const panels = [];
+    if (show !== 'none') {
+      const t = v => E.toTempUnit(v, unit), s = nice(t(prof.tempRange[0]), t(prof.tempRange[1]));
+      panels.push({ key: 'temp', title: 'Daytime high', note: 'the range a day\'s high is rolled from', s,
+        tick: v => (wordsOnly ? E.tempWord(v) : `${v}${tempSym(unit)}`),
+        draw: y => [svgEl('path', { class: 'yg-band', d: `${steps(d => t(d.hi), y)} ${prof.days.map((d, i) => { const v = y(t(d.lo)).toFixed(1); return `L${x(i + 1).toFixed(1)} ${v} L${x(i).toFixed(1)} ${v}`; }).reverse().join(' ')} Z` }),
+          svgEl('path', { class: 'yg-edge', d: steps(d => t(d.hi), y) }), svgEl('path', { class: 'yg-edge', d: steps(d => t(d.lo), y) })] });
+    }
+    if (prof.outdoor) {
+      const top = Math.max(...prof.days.map(d => Math.max(d.rain, d.snow)), 0.1), s = nice(0, Math.ceil(top * 100 / 25) * 25);
+      panels.push({ key: 'wet', title: 'Days with rain or snow', note: 'the share of days in the season\'s weather', s, tick: v => `${v}%`, legend: true,
+        draw: y => [svgEl('path', { class: 'yg-band', d: `${steps(d => d.rain * 100, y)} L${x(n).toFixed(1)} ${y(0).toFixed(1)} L${x(0).toFixed(1)} ${y(0).toFixed(1)} Z` }),
+          svgEl('path', { class: 'yg-edge', d: steps(d => d.rain * 100, y) }), svgEl('path', { class: 'yg-line yg-snow', d: steps(d => d.snow * 100, y) })] });
+    }
+    if (prof.hasSun) {
+      const s = { a: 0, b: hours, ticks: [0, hours / 2, hours] };
+      panels.push({ key: 'sun', title: 'Daylight', note: 'hours from sunrise to sunset', s, tick: v => `${Math.round(v * 10) / 10}h`,
+        draw: y => [svgEl('path', { class: 'yg-line', d: prof.days.map((d, i) => `${i ? 'L' : 'M'}${x(i + 0.5).toFixed(1)} ${y(d.daylight).toFixed(1)}`).join(' ') })] });
+    }
+    if (!panels.length) return el('p', { class: 'muted' }, 'This region has no weather, temperatures or sun times to draw.');
+    const Ht = TOP + panels.length * (HEAD + PH + GAP) + 22;
+    const svg = svgEl('svg', { viewBox: `0 0 ${W} ${Ht}`, class: 'year-graph', tabindex: 0, role: 'img',
+      'aria-label': `${region.name} through ${E.yearLabel(c, year)}: ${panels.map(p => p.title.toLowerCase()).join(', ')}. Use the left and right arrow keys to read a day, or the table under the graph.` });
+    // month edges run through every graph; names sit under the last
+    const months = [];
+    for (let m = 0, at = prof.start; m < c.months.length; m++) { const len = E.monthLength(c, year, m); if (len > 0) months.push({ name: c.months[m].name, from: at - prof.start, len }); at += len; }
+    const bottom = Ht - 22;
+    months.forEach(m => {
+      if (m.from) svg.append(svgEl('line', { class: 'yg-grid', x1: x(m.from), x2: x(m.from), y1: TOP + HEAD, y2: bottom - GAP }));
+      const room = m.len / n * pw, name = room > m.name.length * 7 + 6 ? m.name : room > 26 ? m.name.slice(0, 3) : '';
+      if (name) svg.append(svgEl('text', { class: 'yg-tick', x: x(m.from + m.len / 2), y: bottom, 'text-anchor': 'middle' }, name));
+    });
+    panels.forEach((p, k) => {
+      const y0 = TOP + k * (HEAD + PH + GAP) + HEAD, y = v => y0 + PH - (v - p.s.a) / (p.s.b - p.s.a) * PH;
+      p.y0 = y0;
+      svg.append(svgEl('text', { class: 'yg-title', x: L, y: y0 - 9 }, p.title, svgEl('tspan', { class: 'yg-note', dx: 8 }, p.note)));
+      if (p.legend) svg.append(
+        svgEl('rect', { class: 'yg-band yg-key', x: W - Rm - 132, y: y0 - 18, width: 14, height: 10 }), svgEl('text', { class: 'yg-tick', x: W - Rm - 114, y: y0 - 9 }, 'Rain'),
+        svgEl('line', { class: 'yg-line yg-snow', x1: W - Rm - 66, x2: W - Rm - 48, y1: y0 - 13, y2: y0 - 13 }), svgEl('text', { class: 'yg-tick', x: W - Rm - 44, y: y0 - 9 }, 'Snow'));
+      let last = null;
+      p.s.ticks.forEach(v => {
+        svg.append(svgEl('line', { class: 'yg-grid', x1: L, x2: W - Rm, y1: y(v), y2: y(v) }));
+        const text = p.tick(v);
+        if (text !== last) svg.append(svgEl('text', { class: 'yg-tick', x: L - 6, y: y(v) + 4, 'text-anchor': 'end' }, text));
+        last = text;
+      });
+      svg.append(...p.draw(y));
+    });
+    const t0 = today() - prof.start;
+    if (t0 >= 0 && t0 < n) svg.append(svgEl('line', { class: 'yg-today', x1: x(t0 + 0.5), x2: x(t0 + 0.5), y1: 15, y2: bottom - GAP }),
+      svgEl('text', { class: 'yg-tick', x: x(t0 + 0.5) + (t0 > n * 0.9 ? -4 : 4), y: 11, 'text-anchor': t0 > n * 0.9 ? 'end' : 'start' }, 'Today'));
+    const cross = svgEl('line', { class: 'yg-cross', y1: TOP + HEAD, y2: bottom - GAP, visibility: 'hidden' });
+    svg.append(cross);
+
+    // one readout for every graph: point at a day, or step with the arrow keys
+    const tip = el('div', { class: 'yg-tip', hidden: true, 'aria-live': 'polite' });
+    let at = -1;
+    const pick = i => {
+      at = Math.max(0, Math.min(n - 1, i));
+      const d = prof.days[at], cx = x(at + 0.5);
+      cross.setAttribute('x1', cx); cross.setAttribute('x2', cx); cross.setAttribute('visibility', 'visible');
+      const row = (label, value) => el('div', { class: 'yg-row' }, el('span', {}, label), el('b', {}, value));
+      tip.replaceChildren(el('div', { class: 'yg-day' }, E.fmtDate(c, prof.start + at, { noWeekday: true })), ...clean([
+        d.season ? row('Season', d.season) : null,
+        show !== 'none' ? row('High', `${E.fmtTemp(d.lo, show)} to ${E.fmtTemp(d.hi, show)}`) : null,
+        prof.outdoor ? row('Rain', pct(d.rain)) : null, prof.outdoor ? row('Snow', pct(d.snow)) : null,
+        d.daylight !== null ? row('Daylight', fmtDaylight(d.daylight)) : null]));
+      tip.hidden = false;
+      const f = cx / W;
+      tip.style.left = f < 0.6 ? `calc(${(f * 100).toFixed(2)}% + 12px)` : ''; tip.style.right = f < 0.6 ? '' : `calc(${((1 - f) * 100).toFixed(2)}% + 12px)`;
+    };
+    const clear = () => { tip.hidden = true; cross.setAttribute('visibility', 'hidden'); at = -1; };
+    svg.addEventListener('pointermove', e => { const r = svg.getBoundingClientRect(), i = Math.floor(((e.clientX - r.left) / r.width * W - L) / pw * n); if (i >= 0 && i < n) pick(i); else clear(); });
+    svg.addEventListener('pointerleave', clear);
+    svg.addEventListener('blur', clear);
+    svg.addEventListener('keydown', e => {
+      const step = { ArrowLeft: -1, ArrowRight: 1, PageUp: -10, PageDown: 10 }[e.key];
+      if (e.key === 'Home') pick(0); else if (e.key === 'End') pick(n - 1); else if (step) pick(at < 0 ? (t0 >= 0 && t0 < n ? t0 : 0) : at + step); else return;
+      e.preventDefault();
+    });
+    return el('div', { class: 'yg-wrap' }, svg, tip);
+  }
+  /** The year graph for a region, in a dialog, with the same figures as a table under it. */
+  function yearGraphDialog(region) {
+    const c = cal(), year = E.fromAbs(c, today()).year, clim = E.climateFor(region);
+    const d = el('dialog', { class: 'kit-dialog year-dialog', 'aria-label': `A year in ${region.name}` });
+    d.append(el('form', { method: 'dialog' }, el('h3', {}, `A year in ${region.name}`),
+      el('p', { class: 'muted small' }, `${regionSummary(region)}. This is the year ${E.yearLabel(c, year)}, drawn from the climate the weather is rolled from. It shows what a year is like, not a forecast.`),
+      yearGraph(region, year),
+      el('details', { class: 'yg-table' }, el('summary', {}, 'The same as a table'), climateBaseline(clim)),
+      el('div', { class: 'kit-dialog-actions' }, el('button', { value: 'done' }, 'Done'))));
+    d.addEventListener('close', () => d.remove());
+    document.body.append(d);
+    d.showModal();
+  }
   const FORECAST_TIP = 'The day\'s forecast: the worst weather it brings, its daytime high and its strongest wind. Each shift varies within it, cooler at night and often easing off away from the worst of it.';
   const SO_FAR_TIP = 'The weather this shift. The rest of today\'s weather shows up as each shift comes round.';
   /** Tooltip lines giving how much falls and the wind's actual speed, e.g. 'Heavy rain: 4–15 mm an hour' and
@@ -6113,14 +6261,15 @@
       S.regions.map(r => el('div', { class: 'listrow', 'data-region': r.id },
         el('div', {}, el('strong', {}, r.name), r.id === Number(cur) ? el('span', { class: 'nowtag', 'data-tip': 'New days are rolled with this region\'s weather' }, 'PARTY IS HERE') : null,
           el('div', { class: 'muted small', 'data-tip': lightSummary(r) }, regionSummary(r)), r.description ? el('div', { class: 'small pre' }, r.description) : null),
-        isGM() ? el('div', { class: 'actions' },
-          r.id !== Number(cur) ? btn('Party is here', async () => { await setCurrentRegion(r.id); await ensureWeather(today(), today()); toast(`Party moved to ${r.name}`); await loadCampaign(S.camp.id, true); route(); }, 'small',
+        el('div', { class: 'actions' },
+          btn('Year graph', () => yearGraphDialog(r), 'small', 'A year here at a glance: the daytime highs, the days of rain and snow, and the hours of daylight'),
+          ...(isGM() ? [r.id !== Number(cur) ? btn('Party is here', async () => { await setCurrentRegion(r.id); await ensureWeather(today(), today()); toast(`Party moved to ${r.name}`); await loadCampaign(S.camp.id, true); route(); }, 'small',
             'Move the party here. Days from now on use this region\'s climate, light and terrain') : null,
           btn('Edit', () => regionDialog(r), 'small', 'Change this region\'s climate, light and terrain'),
           moreMenu(r.name, btn('Delete…', async () => {
             if (!await confirmDialog(`Delete region ${r.name}? Days recorded there keep their weather.`)) return;
             await post('region_delete', { id: r.id }, S.camp.id); await loadCampaign(S.camp.id, true); route();
-          }, 'small danger', 'Delete this region. Days already recorded there keep their weather'))) : null)));
+          }, 'small danger', 'Delete this region. Days already recorded there keep their weather'))] : [])))));
     mount(...campaignHeader('regions'), list,
       el('p', { class: 'muted pad' }, 'A region sets the climate (weather odds by season), the light source (sun and moons, artificial lighting, or none), and a terrain modifier to visibility — e.g. −1 under forest canopy.'));
   }
@@ -6369,7 +6518,10 @@
     const from = hasYear(r.from_year) ? E.yearLabel(c, Number(r.from_year)) : '', until = hasYear(r.until_year) ? E.yearLabel(c, Number(r.until_year)) : '';
     const limit = [Number(r.times) > 0 ? `${r.times} time${Number(r.times) === 1 ? '' : 's'}` : '',
       from && until ? `from ${from} to ${until}` : from ? `from ${from}` : until ? `until ${until}` : ''].filter(Boolean).join(' ');
-    const tail = `${span}${limit ? `, ${limit}` : ''}`;
+    // "in Ox years": only when a cycle of years is on one of its names
+    const cyc = hasYear(r.cycle) ? E.cycleList(c)[Number(r.cycle)] : null;
+    const inCycle = hasYear(r.cycle) ? `, in ${cyc?.names[Number(r.cycle_at)] ?? '?'} years` : '';
+    const tail = `${span}${limit ? `, ${limit}` : ''}${inCycle}`;
     if (r.type === 'fixed') return `${often}: ${r.day} ${mname}${tail}`;
     if (r.type === 'nth_weekday') return `${often}: ${nthLabel(Number(r.n))} ${c.weekdays[r.weekday] || '?'} of ${mname}${tail}`;
     if (r.type === 'once') return `Once: ${E.fmtDate(c, Number(r.abs_day))}${span}`;
@@ -6433,6 +6585,11 @@
     const untilIn = el('input', { type: 'number', name: 'until_year', value: r.until_year ?? '' });
     const eraHint = E.eraList(c).length ? 'The calendar year, not the year in an era' : null;
     const timesIn = el('input', { type: 'number', min: 1, name: 'times', value: r.times || 3 });
+    // one pick over every name of every cycle; a holiday whose cycle has gone keeps it, so saving doesn't quietly free it
+    const cycleOpts = E.cycleList(c).flatMap((cy, i) => cy.names.map((n, j) => [`${i}:${j}`, E.cycleList(c).length > 1 && cy.name ? `${cy.name}: ${n}` : n]));
+    const cycleNow = hasYear(r.cycle) ? `${Number(r.cycle)}:${Number(r.cycle_at) || 0}` : '';
+    if (cycleNow && !cycleOpts.some(o => o[0] === cycleNow)) cycleOpts.push([cycleNow, 'A cycle the calendar no longer has']);
+    const cycleSel = select([['', 'Any year'], ...cycleOpts], cycleNow, { name: 'cycle_year' });
     const oncePick = datePicker(r.abs_day ?? today()), startPick = datePicker(r.start ?? today());
     const interval = el('input', { type: 'number', min: 1, name: 'interval', value: r.interval || 30 });
     const parts = {
@@ -6446,6 +6603,7 @@
       rel_days: field('Days', offIn), rel_dir: field('Before or after', dirSel),
       percent: field('Chance each day (%)', pctIn, null, 'Each day is rolled once and stays that way, for everyone. 10 comes up about one day in ten'),
       from_year: field('First year', fromIn, eraHint), until_year: field('Last year', untilIn, eraHint), times: field('Times', timesIn),
+      cycle_year: field('Only in years of', cycleSel, null, 'Any year, or only the years that carry one name from the calendar\'s cycles of years'),
     };
     const show = { fixed: ['month', 'day', 'every_years', 'limit'], nth_weekday: ['n', 'weekday', 'month', 'every_years', 'limit'], once: ['once'], every_n: ['start', 'interval', 'limit'], moon_phase: ['moon', 'phase', 'moon_month', 'limit'],
       sun: ['sun_event', 'every_years', 'limit'], relative: ['rel_to', 'rel_days', 'rel_dir', 'limit'], chance: ['percent', 'limit'] };
@@ -6460,6 +6618,7 @@
         if (limitSel.value === 'times') on.push('times', ...(t === 'every_n' ? [] : ['from_year']));
         if (on.includes('every_years') && Number(everyIn.value) > 1 && !on.includes('from_year')) on.push('from_year');
       }
+      if (t !== 'once' && cycleOpts.length) on.push('cycle_year');
       Object.entries(parts).forEach(([k, part]) => (part.style.display = on.includes(k) ? '' : 'none'));
     };
     [type, limitSel].forEach(x => x.addEventListener('change', sync));
@@ -6499,6 +6658,8 @@
         if (v.limit === 'times') Object.assign(rule, { times: Math.max(1, Math.trunc(Number(v.times)) || 1) }, v.type !== 'every_n' ? { from_year: from ?? fromAbsYear() } : {});
         // every N years counts from the first year
         if (rule.every_years && rule.from_year === undefined && from !== null) rule.from_year = from;
+        const [ci, cj] = String(v.cycle_year || '').split(':').map(Number);
+        if (v.cycle_year) Object.assign(rule, { cycle: ci, cycle_at: cj });
         if (v.limit === 'years' && from !== null && until !== null && until < from) return toast('The last year is before the first year', true);
       }
       try {
@@ -7819,10 +7980,10 @@
     const summary = el('section', { class: 'tv-summary', 'aria-label': `This ${word()}` },
       el('div', { class: 'tv-sum-main' },
         el('div', { class: 'tv-sum-top' },
-          el('div', { class: 'tv-head' },
+          el('div', { class: 'tv-head-row' }, c.clockFace ? dayDial(c, ai, sun) : null, el('div', { class: 'tv-head' },
             el('div', { class: 'tv-date' }, E.fmtDate(c, d)),
             el('div', { class: 'tv-shift' }, hourMode() ? names[ai] : `${names[ai]} · ${n === 2 ? (ai ? 'night' : 'day') : `${['1st', '2nd', '3rd', '4th'][ai]} shift of 4`}`,
-              ...E.holidaysOn(c, S.holidays, d).map(holidayChip))),
+              ...E.holidaysOn(c, S.holidays, d).map(holidayChip)))),
           el('div', { class: 'tv-sum-acts' }, forecastButton(d0, days.get(d0)?.region || currentRegion(), days.get(d0)?.w), remBadge, dayEditBtn)),
         // the facts row: each fact a small label over its value, like the Lamplight mockup; the season, sun and moons under it
         el('div', { class: 'tv-facts' },

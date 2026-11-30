@@ -3106,3 +3106,36 @@ main.legal h2 { margin-top: 1.4em; } main.legal h3 { margin-top: 1em; }
   body.print-calendar .chip { border: 1px solid #000; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
   body.print-calendar .muted, body.print-calendar .evline, body.print-calendar .dc-doy { color: #333; }
 }
+
+/* ---- the clock face At the Table: the day once round, the night shaded, the slot looked at marked on the rim */
+.tv-head-row { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.day-dial { flex: none; width: 56px; height: 56px; display: block; }
+.day-dial-svg { width: 100%; height: 100%; display: block; }
+.dd-face { fill: var(--panel); }
+.dd-night { fill: color-mix(in srgb, var(--text) 22%, var(--panel)); }
+.dd-rim { fill: none; stroke: var(--dim); stroke-width: 1; }
+.dd-tick { stroke: var(--dim); stroke-width: 1; }
+.dd-now { fill: none; stroke: var(--accent); stroke-width: 4; }
+.dd-hand { stroke: var(--text); stroke-width: 1.5; stroke-linecap: round; }
+.dd-hub { fill: var(--text); }
+
+/* ---- a region's year: three small graphs over the same days */
+dialog.kit-dialog.year-dialog { width: min(820px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); overflow-y: auto; }
+.yg-wrap { position: relative; margin: 4px 0 10px; }
+.year-graph { width: 100%; height: auto; display: block; touch-action: pan-y; }
+.year-graph:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.yg-title { fill: var(--text); font: 600 13px var(--body); }
+.yg-note { fill: var(--dim); font-weight: 400; font-size: 12px; }
+.yg-tick { fill: var(--dim); font: 12px var(--body); }
+.yg-grid { stroke: var(--line); stroke-width: 1; }
+.yg-band { fill: color-mix(in srgb, var(--text) 20%, transparent); stroke: none; }
+.yg-edge { fill: none; stroke: var(--text); stroke-width: 1.25; stroke-linejoin: round; }
+.yg-line { fill: none; stroke: var(--text); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.yg-snow { stroke-dasharray: 2 4; }
+.yg-today { stroke: var(--accent); stroke-width: 1.5; }
+.yg-cross { stroke: var(--dim); stroke-width: 1; pointer-events: none; }
+.yg-tip { position: absolute; top: 20px; min-width: 170px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 10px; font-size: 13px;
+  box-shadow: 0 6px 18px rgb(0 0 0 / .3); pointer-events: none; }
+.yg-day { font-weight: 600; margin-bottom: 4px; }
+.yg-row { display: flex; justify-content: space-between; gap: 14px; } .yg-row span { color: var(--dim); }
+.yg-table summary { cursor: pointer; color: var(--dim); font-size: .9rem; } .yg-table { margin-bottom: 12px; }
