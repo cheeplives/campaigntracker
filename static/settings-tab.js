@@ -378,6 +378,9 @@
             'Used for anyone who hasn\'t chosen their own units. Covers every temperature, distance, depth and speed the app works out'),
           field('Show temperatures', el('input', { type: 'checkbox', name: 'show_temps', checked: !campHidesTemps() }), null,
             'Off: weather shows no temperatures for anyone, whatever units they use'),
+          field('Temperatures as', select([['numbers', 'Numbers (31°C)'], ['both', 'A word and the number (Hot, 31°C)'], ['words', 'Words only (Hot)'], ['words_players', 'Words for players, both for GMs']],
+            st.temp_style || 'numbers', { name: 'temp_style' }), null,
+            'Words run from Bitter cold through Mild to Scorching. Words for players keeps the numbers off the players\' pages; it is how the page is drawn, not a secret the server keeps'),
           field('Players see future weather', el('input', { type: 'checkbox', name: 'players_see_future_weather', checked: !!st.players_see_future_weather }), null,
             'Off: players only see weather up to today. On: they also see days you have generated ahead, like a forecast'),
           field('Players can add events', el('input', { type: 'checkbox', name: 'players_can_add_events', checked: !!st.players_can_add_events }), 'They can always add notes to events they can see'),
@@ -394,7 +397,7 @@
         const v = formData(general);
         const s = { ...st, current_region: v.current_region ? Number(v.current_region) : null, genre: v.genre, time_unit: v.time_unit, units: v.units, hide_temps: !v.show_temps,
           players_see_future_weather: v.players_see_future_weather, players_can_add_events: v.players_can_add_events, fan_wiki: v.fan_wiki || st.fan_wiki,
-          legend_recent: !!v.legend_recent, legend_pinned: !!v.legend_pinned };
+          temp_style: v.temp_style === 'numbers' ? undefined : v.temp_style, legend_recent: !!v.legend_recent, legend_pinned: !!v.legend_pinned };
         if (!s.fan_wiki) delete s.fan_wiki;
         delete s.temp_unit;
         const body = { name: v.name, description: v.description, settings: s };
@@ -410,19 +413,39 @@
       const seasons = seasonEditor(c);
       // what the leap fields add up to, from this year on, so the rule can be checked before saving
       const leapNote = el('small', { class: 'muted leap-note' });
+      const statsNote = el('small', { class: 'muted cal-stats' });
+      const num = n => String(Math.round(n * 10000) / 10000);
+      /** The next few years a month gets its leap days, from year `from` on. */
+      const nextLeaps = (t, m, from) => { const out = []; for (let y = from; out.length < 4 && y < from + 100000; y++) if (E.monthLeaps(t, y, m)) out.push(y); return out; };
       const drawLeap = () => {
         const v = formData(calForm);
         const months = v.months.split('\n').map(l => l.split(',').map(x => x.trim())).filter(([name]) => name)
           .map(([name, days, leap]) => ({ name, days: Math.max(0, Number(days) || 0), leapDays: Math.max(0, Number(leap) || 0) }));
         const every = Math.max(0, Number(v.leap_every) || 0);
         const base = months.reduce((t, m) => t + m.days, 0), extra = months.reduce((t, m) => t + m.leapDays, 0);
-        const inLeap = months.filter(m => m.leapDays).map(m => `${m.name} +${m.leapDays}`).join(', ');
+        statsNote.textContent = '';
         if (base <= 0) return (leapNote.textContent = '');
+        // the calendar as the boxes have it now, so the note and the figures follow what is typed
+        let trial = null;
+        try { trial = E.prep(JSON.parse(JSON.stringify(textToCal(v, c, c.seasons || [])))); } catch (err) { return (leapNote.textContent = err.message); }
+        const st = E.calendarStats(trial), year = E.fromAbs(c, today()).year;
+        statsNote.textContent = [
+          `Average year: ${num(st.avgYear)} days${st.minYear !== st.maxYear ? ` (${st.minYear} to ${st.maxYear})` : ''}.`,
+          `Average month: ${num(st.avgMonth)} days${Math.abs(st.monthsPerYear - Math.round(st.monthsPerYear)) > 1e-9 ? `, ${num(st.monthsPerYear)} months a year` : ''}.`,
+          st.week ? `Weeks in a year: ${num(st.avgWeeks)} of ${st.week} days.` : null,
+          st.period > 1 ? `The leap pattern repeats every ${st.period} years.` : null].filter(Boolean).join(' ');
+        const own = trial.months.map((mo, m) => ({ mo, m })).filter(x => E.leapTerms(trial, x.mo).length && Array.isArray(x.mo.leapRule) && x.mo.leapRule.length);
+        const shared = trial.months.filter(mo => Number(mo.leapDays) > 0 && !(Array.isArray(mo.leapRule) && mo.leapRule.length));
+        const ownText = own.map(({ mo, m }) => `${mo.name} ${Number(mo.days) > 0 ? `gets +${mo.leapDays}` : `(${mo.leapDays} days) comes`} in ${nextLeaps(trial, m, year).join(', ') || 'no year'}…`).join(' ');
+        const inLeap = shared.map(m => `${m.name} +${m.leapDays}`).join(', ');
+        const sharedExtra = shared.reduce((t, m) => t + Number(m.leapDays), 0);
         if (!every && !extra) return (leapNote.textContent = 'No leap years. To add one, give a month leap days in the list above (like "February, 28, 1") and set how often leap years come.');
-        if (!every) return (leapNote.textContent = `Months have leap days (${inLeap}), but no leap years are set, so they never happen.`);
+        if (!every && shared.length) return (leapNote.textContent = `Months have leap days (${inLeap}), but no leap years are set, so they never happen. ${ownText}`.trim());
         if (!extra) return (leapNote.textContent = 'Leap years are set, but no month has leap days, so they add nothing. Add a third number to a month line, like "February, 28, 1".');
+        if (!shared.length) return (leapNote.textContent = ownText);
         const rule = { every, skip: Math.max(0, Number(v.leap_skip) || 0), unskip: Math.max(0, Number(v.leap_unskip) || 0) };
-        leapNote.textContent = `A leap year has ${base + extra} days instead of ${base} (${inLeap}). From this year, ${leapSummary({ months, leap: rule, epochYear: c.epochYear }, E.fromAbs(c, today()).year)}`;
+const plainMonths = trial.months.map(m => (shared.includes(m) ? { name: m.name, days: m.days, leapDays: m.leapDays } : { name: m.name, days: m.days }));
+        leapNote.textContent = `A leap year has ${base + sharedExtra} days instead of ${base} (${inLeap}). From this year, ${leapSummary({ months: plainMonths, leap: rule, epochYear: c.epochYear }, year)} ${ownText}`.trim();
       };
       const calForm = el('form', { class: 'card' }, el('h2', {}, 'Calendar'),
         el('p', { class: 'muted' }, 'Changing the calendar re-labels every stored day: records stay attached to the same absolute day number, not to a month name.'),
@@ -432,7 +455,7 @@
           field('First year (epoch)', el('input', { type: 'number', name: 'epochYear', value: c.epochYear }), null, 'The year number of the calendar\'s very first day'),
           field('Weekday of epoch day 1 (0 = first weekday)', el('input', { type: 'number', name: 'weekdayOffset', value: c.weekdayOffset || 0 }), null,
             'Shifts the whole weekday cycle. Change it to line up a known date with the right weekday'),
-          field('Date format', el('input', { name: 'dateFormat', value: c.dateFormat || '{W}, {d} {M} {Y}' }), '{W} weekday, {d} day, {M} month, {Y} year, {E} era name, {w} week name (Glorantha)'),
+          field('Date format', el('input', { name: 'dateFormat', value: c.dateFormat || '{W}, {d} {M} {Y}' }), '{W} weekday, {d} day, {M} month, {Y} year, {E} era name, {C} cycle name, {w} week name (Glorantha)'),
           field('Hours per day', el('input', { type: 'number', name: 'hoursPerDay', value: c.hoursPerDay || 24 }), { shifts4: 'Each of the day\'s four shifts is a quarter of this, for travel too', shifts2: 'Day and Night are half of this each, for travel too', hours: 'The hours in a day, each one its own step on the clock and in the travel planner' }[E.timeMode(c)]),
           field('Default light source', select([['natural', 'Sun & moons'], ['artificial', 'Artificial'], ['none', 'None']], c.lighting || 'natural', { name: 'cal_lighting' }), 'Regions can override',
             'Used for any region that doesn\'t set its own. See the Light source help on a region'),
@@ -441,26 +464,39 @@
         field('Weekdays (comma-separated; leave empty for no weeks)', ta('weekdays', t.weekdays, 2),
           c.weekdays.length ? `${c.weekdays.length} days a week. The week is as long as this list.` : 'No weeks.',
           'One name per day of the week, in order. A week can have any number of days: 8 in the Imperial Calendar, 6 in Standard Ship Time, 10 for a decade'),
-        field('Months — one per line: Name, days, leap days[, festival]', ta('months', t.months, 8), 'Add "festival" for intercalary days that sit outside the weekday cycle (like Mitterfruhl), or "festival weekday" for named days that keep their weekday (like 2 Yule). Days can be 0 for a leap-only day (like Overlithe: 0, 1, festival)'),
+        field('Every month starts on the first weekday', el('input', { type: 'checkbox', name: 'week_reset', checked: !!c.weekReset }), 'The week starts again with each month, in place of carrying on from the month before',
+          'For calendars where the 1st of every month is always the same weekday. A month that is not a whole number of weeks ends on a short week. Festival days stay outside the week.'),
+        field('Months — one per line: Name, days, leap days[, festival][, every N]', ta('months', t.months, 8), 'Add "festival" for intercalary days that sit outside the weekday cycle (like Mitterfruhl), or "festival weekday" for named days that keep their weekday (like 2 Yule). Days can be 0 for a leap-only day (like Overlithe: 0, 1, festival)',
+          'A month can follow a leap rule of its own, in place of the one below. Write it last on the line: "every 4", "every 4 except 100 unless 400", or "every 19 from 3" (from names any year the rule picks). Join several with "or": "every 19 from 3 or every 19 from 6".\nThat gives a calendar several leap days on different counts, and a month only some years have: "Second Adar, 0, 30, every 19 from 3 or every 19 from 6" has no days of its own and 30 in the years its rule picks.'),
         el('div', { class: 'grid3' },
           field('Leap year every N years (0 = none)', el('input', { type: 'number', name: 'leap_every', value: L.every || 0 }), null, 'Leap years add each month\'s leap days. Gregorian: 4'),
           field('…except every N years', el('input', { type: 'number', name: 'leap_skip', value: L.skip || 0 }), null, 'Years divisible by this are not leap years after all. Gregorian: 100'),
           field('…unless every N years', el('input', { type: 'number', name: 'leap_unskip', value: L.unskip || 0 }), null, 'Years divisible by this are leap years again. Gregorian: 400')),
-        leapNote,
+        leapNote, statsNote,
+        el('div', { class: 'grid2' },
+          field('Number the months', el('input', { type: 'checkbox', name: 'month_numbers', checked: !!c.monthNumbers }), 'The month and year views show each month\'s place in the year before its name, like "3. Thirdmonth"'),
+          field('Number the days of the year', el('input', { type: 'checkbox', name: 'day_of_year', checked: !!c.dayOfYear }), 'Each day of the month view also shows its count from the start of the year')),
         field('Eras — one per line: Name, abbreviation, first year[, restart | before]', ta('eras', t.eras, 3),
           'e.g. Dale Reckoning, DR, 1. Add "restart" to count the era\'s years from 1, or "before" for the years before it, counted back (1 BCE)',
           'An era runs from its first year until the next one starts, and its abbreviation replaces the year suffix (1492 DR). Only one era can be "before". Leave the box empty for no eras.\nYears are typed and stored as calendar years; eras only change how they are labelled. Date pickers take the year in an era, with the era picked next to it. Use {E} in the date format to show the era\'s full name'),
+        field('The year before year 1 is −1 (no year 0)', el('input', { type: 'checkbox', name: 'no_year_zero', checked: !!c.noYearZero }), 'Only for years no era covers. An era marked "before" already counts back from 1',
+          'Changes how years before 1 are shown and typed in dates: … −2, −1, 1, 2 … Boxes that take a plain calendar year (an era\'s first year, a holiday\'s year limits, the first year above) still count a year 0.'),
+        field('Cycles — one per line: Name, first year, then the names in order', ta('cycles', t.cycles, 2),
+          'e.g. Zodiac, 1900, Rat, Ox, Tiger, Rabbit. Each year takes the next name, and the first year (or any year a whole round from it) takes the first',
+          'A cycle names the years in a repeating round. The calendar shows each cycle\'s name for the year under the month or year title. Use {C} in the date format to put it in every date. Leave the box empty for no cycles.'),
         el('h3', {}, 'Seasons'),
         field('Season dates are for the', select([['north', 'Northern hemisphere'], ['south', 'Southern hemisphere']], c.hemisphere || 'north', { name: 'cal_hemisphere' }),
           'Regions in the other hemisphere get the opposite season'),
         seasons,
+        field('Tint the calendar\'s days by season', el('input', { type: 'checkbox', name: 'season_tint', checked: !!c.seasonTint }), 'A light wash of the season\'s colour on each day of the month and year views',
+          'Spring is green, summer gold, autumn orange and winter blue, by the season\'s climate, as the party\'s region has it. A season with no climate is left plain.'),
         el('small', { class: 'muted' }, 'Start months use the saved month list; save month changes first, then adjust seasons.'),
-        field('Moons — one per line: Name, cycle days, reference day, brightness 0–1, color[, erratic][, red moon]', ta('moons', t.moons, 3), 'Reference day = an absolute day number when the moon is new. Today is absolute day ' + today() + '. "red moon" makes it Glorantha\'s Red Moon: its phase follows the weekday (Black on the third, Full on the sixth) and the land each region sees it from.'),
+        field('Moons — one per line: Name, cycle days, reference day, brightness 0–1, color[, erratic][, red moon][, hidden][, shadow #color]', ta('moons', t.moons, 3), '"hidden" keeps a moon from players: they never see it or its name, though its light still counts. "shadow #1b2a4a" draws the moon with its dark side in that colour. Reference day = an absolute day number when the moon is new. Today is absolute day ' + today() + '. "red moon" makes it Glorantha\'s Red Moon: its phase follows the weekday (Black on the third, Full on the sixth) and the land each region sees it from.'),
         el('details', {}, el('summary', {}, 'Advanced: raw calendar JSON'), ta('raw', JSON.stringify(c, null, 1), 12),
           el('small', { class: 'muted' }, 'If you edit this box, it is saved instead of the fields above.')),
         el('button', { class: 'primary' }, 'Save calendar'));
       const rawInitial = calForm.elements.raw.value;
-      calForm.addEventListener('input', e => { if (/^(months|leap_)/.test(e.target.name || '')) drawLeap(); });
+      calForm.addEventListener('input', e => { if (/^(months|leap_|weekdays|week_reset)/.test(e.target.name || '')) drawLeap(); });
       drawLeap();
       calForm.addEventListener('submit', async e => {
         e.preventDefault();

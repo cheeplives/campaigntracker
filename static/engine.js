@@ -70,12 +70,32 @@
     cal.weekdayOffset = Number(cal.weekdayOffset || 0);
     cal._base = months.reduce((s, m) => s + Number(m.days || 0), 0);
     cal._extra = months.reduce((s, m) => s + Number(m.leapDays || 0), 0);
-    cal._baseW = months.reduce((s, m) => s + (inWeek(m) ? Number(m.days || 0) : 0), 0);
-    cal._extraW = months.reduce((s, m) => s + (inWeek(m) ? Number(m.leapDays || 0) : 0), 0);
-    if (cal._base <= 0) throw new Error('Calendar needs at least one month with days');
-    Object.defineProperty(cal, '_prepped', { value: true, enumerable: false });
+    if (cal._base <= 0 && !months.some(m => Number(m.days) > 0)) throw new Error('Calendar needs at least one month with days');
+    // Leap rules repeat: after P years (the least common multiple of every interval in them) the pattern of long and
+    // short years starts again. One pass over those P years gives every year's start and weekday count exactly,
+    // however many rules there are and whichever months they add to.
+    let P = 1;
+    for (const mo of months) for (const t of leapTerms(cal, mo)) for (const n of [t.every, t.skip, t.unskip]) if (n > 0) P = lcm(P, n);
+    if (!(P <= LEAP_PERIOD_MAX)) throw new Error(`These leap rules only repeat every ${P} years, which is too long to work out. Use intervals that share a multiple under ${LEAP_PERIOD_MAX}.`);
+    const days = new Float64Array(P + 1), wdays = new Float64Array(P + 1);
+    const hidden = (name, value) => Object.defineProperty(cal, name, { value, enumerable: false, writable: true });
+    hidden('_period', P); hidden('_days', days); hidden('_wdays', wdays);
+    for (let i = 0; i < P; i++) {
+      let n = 0, w = 0;
+      for (let m = 0; m < months.length; m++) {
+        const len = Number(months[m].days || 0) + (monthLeaps(cal, i, m) ? Number(months[m].leapDays || 0) : 0);
+        n += len;
+        if (inWeek(months[m])) w += len;
+      }
+      days[i + 1] = days[i] + n; wdays[i + 1] = wdays[i] + w;
+    }
+    if (days[P] <= 0) throw new Error('Calendar needs at least one month with days');
+    hidden('_prepped', true);
     return cal;
   }
+  const LEAP_PERIOD_MAX = 100000;
+  const gcd = (a, b) => { while (b) [a, b] = [b, a % b]; return a; };
+  const lcm = (a, b) => a / gcd(a, b) * b;
   /** Festival (intercalary) days sit outside the weekday cycle unless marked keepWeekday (like the Shire's Yule days). */
   function inWeek(m) { return !m.intercalary || !!m.keepWeekday; }
   /** The names of the day's four quarters, which weather and light are worked out for: the shift names in four-shift mode. */
@@ -120,41 +140,69 @@
     return Array.from({ length: slotsPerDay(cal) }, (_, i) => (quarters && quarters[slotQuarter(cal, i)]) || null);
   }
 
-  function hasLeap(cal) { return !!(cal.leap && cal.leap.every > 0 && cal._extra > 0); }
-  function isLeap(cal, y) {
-    if (!hasLeap(cal)) return false;
-    const L = cal.leap;
-    if (mod(y, L.every) !== 0) return false;
-    if (L.skip && mod(y, L.skip) === 0) return !!(L.unskip && mod(y, L.unskip) === 0);
+  /** A leap rule as whole numbers: { every, offset, skip, unskip }, or null when it never comes round. */
+  function leapTerm(t) {
+    const n = v => Math.max(0, Math.trunc(Number(v)) || 0);
+    const every = n(t && t.every);
+    return every > 0 ? { every, offset: Math.trunc(Number(t.offset)) || 0, skip: n(t.skip), unskip: n(t.unskip) } : null;
+  }
+  /**
+   * The leap rules a month's leap days follow. A month may carry its own (month.leapRule, a list: the month is long
+   * in a year any one of them picks), which is how a calendar has several leap days on different counts, or a month
+   * that only some years have (no days of its own, all of them leap days). Without one it follows the calendar's rule.
+   */
+  function leapTerms(cal, mo) {
+    if (!(Number(mo.leapDays) > 0)) return [];
+    const own = (Array.isArray(mo.leapRule) ? mo.leapRule : []).map(leapTerm).filter(Boolean);
+    if (own.length) return own;
+    const t = leapTerm(cal.leap);
+    return t ? [t] : [];
+  }
+  /** Whether a rule picks year y: every N years counted from its offset, except every skip, unless every unskip. */
+  function leapTermHit(t, y) {
+    const s = y - t.offset;
+    if (mod(s, t.every) !== 0) return false;
+    if (t.skip && mod(s, t.skip) === 0) return !!(t.unskip && mod(s, t.unskip) === 0);
     return true;
   }
-  // number of leap years in [1..n] style count, valid for any integer n (proleptic)
-  function leapCount(cal, n) {
-    const L = cal.leap;
-    let c = Math.floor(n / L.every);
-    if (L.skip) c -= Math.floor(n / L.skip);
-    if (L.skip && L.unskip) c += Math.floor(n / L.unskip);
-    return c;
-  }
-  function leapsBefore(cal, y) { // leap years in [epochYear, y)
-    if (!hasLeap(cal)) return 0;
-    return leapCount(cal, y - 1) - leapCount(cal, cal.epochYear - 1);
-  }
-  function yearStart(cal, y) {
-    prep(cal);
-    return (y - cal.epochYear) * cal._base + leapsBefore(cal, y) * cal._extra;
-  }
-  function yearLength(cal, y) { prep(cal); return cal._base + (isLeap(cal, y) ? cal._extra : 0); }
+  /** Whether month m gets its leap days in year y. */
+  function monthLeaps(cal, y, m) { return leapTerms(cal, cal.months[m]).some(t => leapTermHit(t, y)); }
+  /** Days (or days that count toward the weekday) from the start of year 0 to the start of year y. */
+  function daysToYear(cal, y, table) { return Math.floor(y / cal._period) * table[cal._period] + table[mod(y, cal._period)]; }
+  /** Whether year y is longer than the shortest year: some month has its leap days. */
+  function isLeap(cal, y) { prep(cal); return cal.months.some((mo, m) => monthLeaps(cal, y, m)); }
+  function yearStart(cal, y) { prep(cal); return daysToYear(cal, y, cal._days) - daysToYear(cal, cal.epochYear, cal._days); }
+  function yearLength(cal, y) { prep(cal); const i = mod(y, cal._period); return cal._days[i + 1] - cal._days[i]; }
   function monthLength(cal, y, m) {
     const mo = cal.months[m];
-    return Number(mo.days) + (isLeap(cal, y) ? Number(mo.leapDays || 0) : 0);
+    return Number(mo.days) + (monthLeaps(cal, y, m) ? Number(mo.leapDays || 0) : 0);
+  }
+  /** Whether the calendar's years are ever numbered 0. With cal.noYearZero the year before 1 is shown as -1. */
+  function yearNumber(cal, y) { return cal.noYearZero && y <= 0 ? y - 1 : y; }
+  /** The calendar year a typed year number means (the inverse of yearNumber). */
+  function yearFromNumber(cal, n) { return cal.noYearZero && n < 0 ? n + 1 : n; }
+  /**
+   * What the calendar adds up to, for checking it in the editor: the average year and month, the shortest and
+   * longest year, and how many years pass before the leap pattern repeats. Months are counted the years they appear;
+   * festival days are left out of the month average.
+   */
+  function calendarStats(cal) {
+    prep(cal);
+    const P = cal._period;
+    let min = Infinity, max = 0, months = 0, monthDays = 0;
+    for (let i = 0; i < P; i++) {
+      const len = cal._days[i + 1] - cal._days[i];
+      min = Math.min(min, len); max = Math.max(max, len);
+      cal.months.forEach((mo, m) => { const n = monthLength(cal, i, m); if (n > 0 && !mo.intercalary) { months++; monthDays += n; } });
+    }
+    return { period: P, avgYear: cal._days[P] / P, minYear: min, maxYear: max, avgMonth: months ? monthDays / months : 0, monthsPerYear: months / P,
+      week: cal.weekdays.length, avgWeeks: cal.weekdays.length ? cal._wdays[P] / P / cal.weekdays.length : 0 };
   }
 
   /** absolute day -> {year, month (index), day (1-based), doy, intercalary} */
   function fromAbs(cal, d) {
     prep(cal);
-    const avg = cal._base + (hasLeap(cal) ? cal._extra / cal.leap.every : 0);
-    let y = cal.epochYear + Math.floor(d / avg);
+    let y = cal.epochYear + Math.floor(d / (cal._days[cal._period] / cal._period));
     while (yearStart(cal, y) > d) y--;
     while (yearStart(cal, y + 1) <= d) y++;
     let doy = d - yearStart(cal, y);
@@ -182,7 +230,9 @@
     if (!cal.weekdays.length) return null;
     const p = fromAbs(cal, d);
     if (!inWeek(cal.months[p.month])) return null;
-    let count = (p.year - cal.epochYear) * cal._baseW + leapsBefore(cal, p.year) * cal._extraW;
+    // with weekReset every month starts on the first weekday, so the week never carries over from the month before
+    if (cal.weekReset) return mod(p.day - 1, cal.weekdays.length);
+    let count = daysToYear(cal, p.year, cal._wdays) - daysToYear(cal, cal.epochYear, cal._wdays);
     for (let m = 0; m < p.month; m++) if (inWeek(cal.months[m])) count += monthLength(cal, p.year, m);
     count += p.day - 1;
     return mod(cal.weekdayOffset + count, cal.weekdays.length);
@@ -220,11 +270,11 @@
     if (cur) return { era: cur, year: cur.restart ? y - cur.start + 1 : y };
     const pre = list.find(e => e.before);
     if (pre && y < pre.start) return { era: pre, year: pre.start - y };
-    return { era: null, year: y };
+    return { era: null, year: yearNumber(cal, y) };
   }
-  /** The calendar year of year n of era e (the inverse of eraOf). */
-  function eraYear(e, n) {
-    if (!e) return n;
+  /** The calendar year of year n of era e (the inverse of eraOf). With no era, pass the calendar so a year before 1 is read right. */
+  function eraYear(e, n, cal) {
+    if (!e) return cal ? yearFromNumber(cal, n) : n;
     const start = Number(e.start) || 0;
     return e.before ? start - n : e.restart ? start + n - 1 : n;
   }
@@ -233,6 +283,17 @@
     const { era, year } = eraOf(cal, y);
     const suffix = era ? era.abbr : cal.yearSuffix;
     return suffix ? `${year} ${suffix}` : String(year);
+  }
+  /**
+   * Cycles name the years in a repeating round, like a zodiac: { name, start, names }. start is a year that takes the
+   * first name. Returns one { name, value, index } per cycle for year y.
+   */
+  function cycleList(cal) {
+    return (Array.isArray(cal.cycles) ? cal.cycles : []).filter(c => c && typeof c === 'object' && Array.isArray(c.names) && c.names.length)
+      .map(c => ({ name: String(c.name || ''), start: Math.trunc(Number(c.start)) || 0, names: c.names.map(String) }));
+  }
+  function cyclesOf(cal, y) {
+    return cycleList(cal).map(c => { const index = mod(y - c.start, c.names.length); return { name: c.name, value: c.names[index], index }; });
   }
   function fmtDate(cal, d, opts = {}) {
     const p = fromAbs(cal, d);
@@ -244,7 +305,7 @@
     // {w} is the name of the week within the month, for months that name theirs (Glorantha's Disorder Week, Harmony Week…)
     const wk = (mo.weeks || [])[Math.floor((p.day - 1) / weekLength(cal))] || '';
     let out = fmt.replace('{d}', p.day).replace('{M}', mo.name).replace('{Y}', yearLabel(cal, p.year)).replace('{W}', W).replace('{w}', wk)
-      .replace('{E}', (eraOf(cal, p.year).era || {}).name || '');
+      .replace('{E}', (eraOf(cal, p.year).era || {}).name || '').replace('{C}', cyclesOf(cal, p.year).map(c => c.value).join(', '));
     return out.replace(/(,\s*)+,/g, ',').replace(/^[\s,·—-]+/, '').trim();
   }
   /** A date typed as words, the inverse of fmtDate: "12 Firstmonth", "Firstmonth 12", "12 Firstmonth 1492" or
@@ -264,7 +325,7 @@
     const q = name.join(' ');
     const m = cal.months.findIndex(mo => String(mo.name || '').toLowerCase().startsWith(q));
     if (m < 0) return null;
-    const y = nums.length === 2 ? eraYear(era, nums[1]) : fromAbs(cal, nearDay || 0).year;
+    const y = nums.length === 2 ? eraYear(era, nums[1], cal) : fromAbs(cal, nearDay || 0).year;
     const day = nums[0];
     if (day < 1 || day > monthLength(cal, y, m)) return null;
     return toAbs(cal, y, m, day);
@@ -374,6 +435,43 @@
     const sunrise = clamp(a.r + (b.r - a.r) * f, 0, H), sunset = clamp(a.s + (b.s - a.s) * f, 0, H);
     return { sunrise, sunset, daylight: Math.max(0, sunset - sunrise) };
   }
+  const SUN_EVENTS = { longest: 'Longest day', shortest: 'Shortest day', equinox_rising: 'Equinox, days lengthening', equinox_falling: 'Equinox, days shortening' };
+  /**
+   * The year's turning points, from the sunrise and sunset times: the longest and shortest day, and the two equinoxes
+   * (the days when day and night are nearest equal, once as the days lengthen and once as they shorten). Returns
+   * [{ day, kind }] with absolute days, empty when the seasons give no times or every day is as long as the next.
+   * A region in the other hemisphere has them half a year away, as sunTimes does.
+   */
+  function sunEvents(cal, year, hemisphere) {
+    prep(cal);
+    const key = `${year}|${hemisphere || ''}`;
+    if (!cal._sunEvents) Object.defineProperty(cal, '_sunEvents', { value: new Map(), enumerable: false });
+    if (cal._sunEvents.has(key)) return cal._sunEvents.get(key);
+    const out = [], start = yearStart(cal, year), len = yearLength(cal, year), half = (Number(cal.hoursPerDay) || 24) / 2;
+    const light = d => { const t = sunTimes(cal, d, hemisphere); return t ? t.daylight : null; };
+    if (light(start) !== null) {
+      let hi = start, lo = start;
+      const L = Array.from({ length: len + 1 }, (_, i) => light(start - 1 + i)); // L[0] is the day before the year
+      for (let i = 1; i <= len; i++) { if (L[i] > light(hi) + 1e-9) hi = start + i - 1; if (L[i] < light(lo) - 1e-9) lo = start + i - 1; }
+      if (light(hi) - light(lo) > 1e-6) {
+        out.push({ day: hi, kind: 'longest' }, { day: lo, kind: 'shortest' });
+        // an equinox is where the day's length crosses half the day: the nearer of the two days either side
+        for (let i = 1; i <= len; i++) {
+          const a = L[i - 1] - half, b = L[i] - half;
+          if (a < 0 && b >= 0) out.push({ day: start + i - 1 - (Math.abs(a) < Math.abs(b) && i > 1 ? 1 : 0), kind: 'equinox_rising' });
+          if (a > 0 && b <= 0) out.push({ day: start + i - 1 - (Math.abs(a) < Math.abs(b) && i > 1 ? 1 : 0), kind: 'equinox_falling' });
+        }
+      }
+    }
+    out.sort((a, b) => a.day - b.day);
+    cal._sunEvents.set(key, out);
+    return out;
+  }
+  /** The turning points that fall on day d: [{ day, kind, label }]. */
+  function sunEventsOn(cal, d, hemisphere) {
+    if (!(cal.seasons || []).some(x => x && x.sunrise)) return [];
+    return sunEvents(cal, fromAbs(cal, d).year, hemisphere).filter(e => e.day === d).map(e => ({ ...e, label: SUN_EVENTS[e.kind] }));
+  }
   /** Natural light 0–5 at hour t of a day with these sun times: daylight 5, the hour after sunrise and before sunset 4,
    * the hour of twilight either side 2, night 0. */
   function sunLight(cal, sun, t) {
@@ -442,7 +540,7 @@
       const idx = bearing === 'full' ? 3 : mod(Math.floor(day - RED_MOON_CLAYDAY + ahead + 0.5), 7);
       const [label, ph] = RED_MOON_PHASES[idx];
       const illum = Math.round((1 - Math.cos(2 * Math.PI * ph)) / 2 * 1e9) / 1e9;
-      return { name: moon.name, phase: ph, illum, label, icon: MOON_PHASES[mod(Math.round(ph * 8), 8)][1], color: moon.color, redMoon: true };
+      return { name: moon.name, phase: ph, illum, label, icon: MOON_PHASES[mod(Math.round(ph * 8), 8)][1], color: moon.color, shadow: moon.shadow, hidden: !!moon.hidden, redMoon: true };
     }
     const cycle = Number(moon.cycle) || 28;
     const t = d + 0.5 - Number(moon.ref || 0);
@@ -452,9 +550,13 @@
     // rounded, since Math.cos may differ in the last bit between engines (Firefox and V8 do on Eberron's moons)
     const illum = Math.round((1 - Math.cos(2 * Math.PI * ph)) / 2 * 1e9) / 1e9;
     const idx = mod(Math.round(ph * 8), 8);
-    return { name: moon.name, phase: ph, illum, label: MOON_PHASES[idx][0], icon: MOON_PHASES[idx][1], color: moon.color };
+    return { name: moon.name, phase: ph, illum, label: MOON_PHASES[idx][0], icon: MOON_PHASES[idx][1], color: moon.color, shadow: moon.shadow, hidden: !!moon.hidden };
   }
-  function moons(cal, d, region) { return (cal.moons || []).map(m => moonPhase(m, d, cal, region)); }
+  /** Every moon on day d, in the calendar's order, for working out moonlight. */
+  function allMoons(cal, d, region) { return (cal.moons || []).map(m => moonPhase(m, d, cal, region)); }
+  /** The moons to show on day d. A moon the GM hides reaches a player with no name (unseen): it still gives its
+   * light, so everyone gets the same visibility, but it is never listed. A GM's copy has it, marked hidden. */
+  function moons(cal, d, region) { return (cal.moons || []).filter(m => !m.unseen).map(m => moonPhase(m, d, cal, region)); }
 
   // ---------------------------------------------------------------- holidays
   /** n counts from the start (1 = first); a negative n counts from the end (-1 = last, -2 = second to last). */
@@ -491,6 +593,15 @@
     if (rule.type === 'nth_weekday') return nthWeekdayStart(cal, y, m, rule.weekday, rule.n);
     return null;
   }
+  /** Whether a random-chance holiday comes up on day d: the same answer every time, for everyone, from the rule's seed. */
+  function chanceHit(h, d) {
+    const r = h.rule || {}, pct = clamp(Number(r.percent) || 0, 0, 100);
+    return pct > 0 && rngFor(`chance|${r.seed ?? h.name ?? ''}|${d}`)() * 100 < pct;
+  }
+  /** Whether holiday h begins on day d (the first day of a run of days it is on). */
+  function holidayStartsOn(cal, h, d, all, depth) {
+    return holidayActive(cal, { ...h, rule: { ...h.rule, span: 1 } }, d, all, depth);
+  }
   const optYear = v => (v === '' || v === null || v === undefined || !Number.isFinite(Number(v)) ? null : Math.trunc(Number(v)));
   /**
    * Year limits shared by the repeating rules: from_year / until_year (inclusive), every_years (yearly rules only,
@@ -509,9 +620,31 @@
     const times = optYear(r.times);
     return !(times !== null && times > 0 && index >= times);
   }
-  function holidayActive(cal, h, d) {
+  /** all is the campaign's holidays, which a holiday set relative to another needs to find the other. */
+  function holidayActive(cal, h, d, all, depth = 0) {
     const r = h.rule || {};
     const span = Math.max(1, Number(r.span) || 1);
+    if (r.type === 'sun') {
+      for (let k = 0; k < span; k++) {
+        const s = d - k, y = fromAbs(cal, s).year;
+        if (holidayYearOk(cal, r, y) && sunEvents(cal, y).some(e => e.day === s && e.kind === r.event)) return true;
+      }
+      return false;
+    }
+    if (r.type === 'chance') {
+      for (let k = 0; k < span; k++) if (chanceHit(h, d - k) && holidayYearOk(cal, r, fromAbs(cal, d - k).year, 0)) return true;
+      return false;
+    }
+    if (r.type === 'relative') {
+      // so many days after (or, with a negative offset, before) the day another holiday begins
+      const other = depth < 4 ? (all || []).find(x => x !== h && x.id !== undefined && String(x.id) === String(r.to)) : null;
+      if (!other) return false;
+      for (let k = 0; k < span; k++) {
+        const s = d - k - (Math.trunc(Number(r.offset)) || 0);
+        if (holidayStartsOn(cal, other, s, all, depth + 1) && holidayYearOk(cal, r, fromAbs(cal, d - k).year, 0)) return true;
+      }
+      return false;
+    }
     if (r.type === 'once') { const s = Number(r.abs_day); return d >= s && d < s + span; }
     if (r.type === 'every_n') {
       const s = Number(r.start), iv = Math.max(1, Number(r.interval) || 1);
@@ -538,7 +671,7 @@
     }
     return false;
   }
-  function holidaysOn(cal, holidays, d) { return (holidays || []).filter(h => holidayActive(cal, h, d)); }
+  function holidaysOn(cal, holidays, d) { return (holidays || []).filter(h => holidayActive(cal, h, d, holidays)); }
 
   // ---------------------------------------------------------------- weather
   // day / night: visibility modifier during daylight shifts and the overnight shift.
@@ -1148,9 +1281,19 @@
   function toTempUnit(c, unit, dp = 0) { const f = 10 ** dp; return Math.round(tempDef(unit).from(c) * f) / f; }
   /** A value in the unit -> °C. */
   function fromTempUnit(v, unit) { return tempDef(unit).to(v); }
+  // How a temperature feels, coldest first: [below this many °C, word]. Game tuning, not from a source.
+  const TEMP_WORDS = [[-25, 'Bitter cold'], [-10, 'Freezing'], [0, 'Frosty'], [8, 'Cold'], [14, 'Chilly'], [20, 'Mild'], [26, 'Warm'], [32, 'Hot'], [38, 'Sweltering'], [Infinity, 'Scorching']];
+  function tempWord(c) { return typeof c === 'number' ? TEMP_WORDS.find(([below]) => c < below)[1] : ''; }
+  /**
+   * A temperature for the page. unit is a temperature unit ('C', 'F'…) for the number alone, 'none' for nothing,
+   * 'words' for the word alone ("Hot"), or a unit and ':words' for both ("Hot, 31°C").
+   */
   function fmtTemp(c, unit) {
     if (unit === 'none' || typeof c !== 'number') return '';
-    return `${toTempUnit(c, unit)}${tempDef(unit).sym}`;
+    const [u, words] = String(unit).split(':');
+    if (u === 'words') return tempWord(c);
+    const n = `${toTempUnit(c, u)}${tempDef(u).sym}`;
+    return words === 'words' ? `${tempWord(c)}, ${n}` : n;
   }
   function weatherLabel(w, unit) {
     if (!w) return '';
@@ -1197,7 +1340,7 @@
 
     const def = weather ? (WEATHER[weather.type] || {}) : null;
     if (lighting === 'natural' && moonCap) {
-      const ms = moons(cal, d, region);
+      const ms = allMoons(cal, d, region);
       let light = ms.reduce((s, m, i) => s + m.illum * Number((cal.moons[i].brightness ?? 1)), 0);
       if (def) light *= def.moon ?? 1;
       const bonus = Math.min(moonCap, Math.round(light * 2));
@@ -1864,6 +2007,45 @@
   }
 
   /** The presets as [key, label] rows for a drop-down: alphabetical by label, with Custom last. */
+  // ---------------------------------------------------------------- a random calendar
+  const NAME_STARTS = ['Al', 'Bel', 'Cor', 'Dur', 'El', 'Fen', 'Gal', 'Har', 'Il', 'Jor', 'Kel', 'Lun', 'Mar', 'Nor', 'Or', 'Pel', 'Quel', 'Ras', 'Sol', 'Tor', 'Ul', 'Var', 'Wen', 'Yl', 'Zan'];
+  const NAME_MIDS = ['a', 'e', 'i', 'o', 'u', 'ae', 'ia', 'en', 'ar', 'il', 'or', ''];
+  const NAME_ENDS = ['dor', 'mir', 'neth', 'ras', 'tide', 'vane', 'wyn', 'this', 'mont', 'gard', 'len', 'rien', 'os', 'ath', 'ember'];
+  /**
+   * A made-up calendar in the shape of a preset ({ label, calendar, start, regions, holidays, settings }): eight to
+   * fourteen months of about the same length, a week of five to ten days, four seasons with sunrise and sunset, one to
+   * three moons and sometimes a leap day. The same seed always gives the same calendar. The names are built from the
+   * syllables above, which are the app's own.
+   */
+  function randomCalendar(seed) {
+    const r = rngFor(`random-calendar|${seed}`), int = (lo, hi) => lo + Math.floor(r() * (hi - lo + 1)), pick = a => a[Math.floor(r() * a.length)];
+    const used = new Set();
+    const name = end => {
+      for (let i = 0; i < 50; i++) {
+        const n = pick(NAME_STARTS) + pick(NAME_MIDS) + (end ?? pick(NAME_ENDS));
+        if (!used.has(n)) { used.add(n); return n; }
+      }
+      return `Name ${used.size + 1}`;
+    };
+    const monthCount = int(8, 14), base = int(24, 36), even = r() < 0.5;
+    const months = Array.from({ length: monthCount }, () => ({ name: name(), days: even ? base : base + int(-2, 2) }));
+    const leap = r() < 0.4 ? { every: int(3, 8), skip: 0, unskip: 0 } : null;
+    if (leap) months[int(0, monthCount - 1)].leapDays = 1;
+    const weekdays = Array.from({ length: int(5, 10) }, () => name('day'));
+    const q = monthCount / 4, at = i => Math.min(monthCount - 1, Math.round(i * q + q / 2));
+    const seasons = [['Spring', 'spring', '06:00', '18:00'], ['Summer', 'summer', '04:30', '19:30'], ['Autumn', 'autumn', '06:00', '18:00'], ['Winter', 'winter', '07:30', '16:30']]
+      .map(([n, type, sunrise, sunset], i) => ({ name: n, type, month: at(i), day: 1, sunrise, sunset }));
+    const moonColors = ['#e8e4d8', '#c8513a', '#7fa8d9', '#9fd0a0', '#d9c26a'];
+    const moons = Array.from({ length: int(1, 3) }, (_, i) => ({ name: name(), cycle: int(9, 45), ref: int(0, 40), brightness: i ? 0.5 : 1, color: moonColors[i ? int(1, moonColors.length - 1) : 0] }));
+    const year = int(100, 2400);
+    const calendar = { name: `${name('')} Reckoning`, epochYear: 1, yearSuffix: (pick(NAME_STARTS)[0] + 'R').toUpperCase(), weekdayOffset: 0, lighting: 'natural',
+      weekdays, months, leap, seasons, moons, shiftNames: DEFAULT_SHIFT_NAMES };
+    return { label: `Random: ${calendar.name}`, calendar, start: { year, month: 0, day: 1 },
+      regions: [{ name: 'Home region', current: true, settings: { climate: 'temperate', hemisphere: 'north', lighting: 'natural', terrain_mod: 0 } }],
+      holidays: [{ name: `${months[0].name} Day`, color: '#b8860b', rule: { type: 'fixed', month: 0, day: 1, span: 1 }, description: 'The first day of the year.' }],
+      settings: { genre: 'fantasy', time_unit: 'day', units: 'metric' } };
+  }
+
   const presetOptions = () => Object.entries(PRESETS).map(([k, p]) => [k, p.label])
     .sort((a, b) => (a[0] === 'custom') - (b[0] === 'custom') || a[1].localeCompare(b[1]));
   const PRESETS = {
@@ -2657,8 +2839,8 @@
 
   const Engine = {
     SHIFT_KEYS, SHIFT_ACTIONS, SHIFT_ACTION_GROUPS, addShiftAction, isOnTheMove, VIS_LABELS, WEATHER, WIND, CLIMATES, PRESETS, presetOptions,
-    prep, shiftNames, quarterNames, TIME_MODES, timeMode, slotsPerDay, slotHours, slotWord, slotQuarter, slotsFromQuarters, isLeap, yearStart, yearLength, monthLength, fromAbs, toAbs, weekday, weekLength, maxWeekdaysInMonth, ordinal,
-    eraList, eraOf, eraYear, yearLabel, fmtDate, parseDate, fmtShift, addMonths, SEASON_TYPES, season, seasonStarts, monthSeasons, parseClock, fmtClock, sunTimes, sunLight, moons, moonPhase, MOON_PHASES, moonPhaseDay, isRedMoon, redMoonBearing, RED_MOON_POINTS, holidaysOn, holidayActive,
+    prep, shiftNames, quarterNames, TIME_MODES, timeMode, slotsPerDay, slotHours, slotWord, slotQuarter, slotsFromQuarters, isLeap, monthLeaps, leapTerms, calendarStats, yearNumber, yearFromNumber, cycleList, cyclesOf, yearStart, yearLength, monthLength, fromAbs, toAbs, weekday, weekLength, maxWeekdaysInMonth, ordinal,
+    eraList, eraOf, eraYear, yearLabel, fmtDate, parseDate, fmtShift, addMonths, SEASON_TYPES, season, seasonStarts, monthSeasons, parseClock, fmtClock, sunTimes, sunLight, moons, allMoons, moonPhase, MOON_PHASES, sunEvents, sunEventsOn, SUN_EVENTS, holidayStartsOn, randomCalendar, tempWord, TEMP_WORDS, moonPhaseDay, isRedMoon, redMoonBearing, RED_MOON_POINTS, holidaysOn, holidayActive,
     genWeather, shiftWeather, weatherLabel, WIND_SPEEDS, windSpeed, PRECIP_RATES, precipRate, GROUND_DAYS, GROUND_PRESETS, groundConditions, groundLabel, openAir, withOverrides, outlook, outlookWords, TEMP_UNITS, isImperial, fmtTemp, toTempUnit, fromTempUnit, visibility, climateFor, mod,
     KOPPEN, KOPPEN_GROUPS, KOPPEN_LETTERS, KOPPEN_SEASONS, WET_LABELS, koppenBase, koppenClimate, koppenCode, buildClimate, baselineWeights, describeBaseline,
     tuningDefaults, mergeTuning, tuningChanges, tuningProblem, setTuning, OUTDOOR_WEATHER, GROUND_WET_STEPS, GROUND_SNOW_STEPS,

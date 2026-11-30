@@ -3058,3 +3058,31 @@ dialog.kit-dialog.econ-dialog { width: min(640px, calc(100vw - 32px)); max-heigh
 /* The privacy policy and terms (privacy/, terms/): plain pages with no app around them. */
 main.legal { max-width: 860px; }
 main.legal h2 { margin-top: 1.4em; } main.legal h3 { margin-top: 1em; }
+.cycleline { margin: -4px 0 10px; }
+.cycleseg { margin-right: 14px; white-space: nowrap; }
+.cycleseg strong { color: var(--text); font-weight: 600; }
+.cal-stats { display: block; margin-top: 4px; }
+
+/* Days tinted by season (Settings → Calendar): a light wash, so text and the today and festival marks stay as they are. */
+.daycell.tint-spring, .ycell.tint-spring { --tint: #4f9a5c; } .daycell.tint-summer, .ycell.tint-summer { --tint: #c9952c; }
+.daycell.tint-autumn, .ycell.tint-autumn { --tint: #c0632b; } .daycell.tint-winter, .ycell.tint-winter { --tint: #4f8fc4; }
+.daycell.tint:not(.today) { background: color-mix(in srgb, var(--tint) 13%, var(--bg)); }
+.ycell.tint:not(.today) { background: color-mix(in srgb, var(--tint) 16%, transparent); }
+.moon.moon-hidden { opacity: .6; }
+.dc-doy { font: 400 .72rem var(--body); color: var(--dim); margin-left: 6px; vertical-align: middle; }
+/* Printing the calendar (its Print button): the title and the days, without the tabs, the bar and the buttons. */
+@media print {
+  body.print-calendar .topbar, body.print-calendar .footer, body.print-calendar nav.tabs, body.print-calendar .nowbar, body.print-calendar #toast,
+  body.print-calendar .calbar button, body.print-calendar .calbar .seg, body.print-calendar .calbar .jump, body.print-calendar .row,
+  body.print-calendar .view-as-banner, body.print-calendar .jump-links { display: none !important; }
+  body.print-calendar, body.print-calendar #app, body.print-calendar .card { background: #fff; color: #000; border: 0; box-shadow: none; margin: 0; padding: 0; max-width: none; }
+  :root:has(body.print-calendar) { background: #fff; }
+  body.print-calendar #app { display: block; }
+  body.print-calendar .daycell, body.print-calendar .ycell { background: #fff !important; color: #000; opacity: 1; border: 1px solid #999; box-shadow: none; break-inside: avoid; }
+  body.print-calendar .daycell.today { border: 2px solid #000; }
+  body.print-calendar .daycell.empty { border: 1px dashed #ccc; }
+  body.print-calendar .daycell { min-height: 84px; }
+  body.print-calendar .ymonth, body.print-calendar .weekrow { break-inside: avoid; background: #fff; color: #000; }
+  body.print-calendar .chip { border: 1px solid #000; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  body.print-calendar .muted, body.print-calendar .evline, body.print-calendar .dc-doy { color: #333; }
+}

@@ -1231,6 +1231,13 @@ try {
             'current_shift' => (int)$c['current_shift'], 'changed' => (string)$c['updated_at'],
             'owner_id' => campaign_owner($cid),
         ];
+        // A moon the GM hides reaches players with no name or colour: only what its light needs, so their
+        // visibility matches the GM's, and the page never lists it.
+        if (!$isGm && is_array($camp['calendar']) && is_array($camp['calendar']['moons'] ?? null)) {
+            $camp['calendar']['moons'] = array_map(fn($m) => is_array($m) && !empty($m['hidden'])
+                ? array_intersect_key($m, array_flip(['cycle', 'ref', 'brightness', 'erratic', 'kind'])) + ['unseen' => true, 'name' => '']
+                : $m, $camp['calendar']['moons']);
+        }
         // The weather engine rolls every future day from the seed, so a player who may not see future weather
         // doesn't get it: their page uses the shifts the GM's browser saves with each day's weather instead.
         if ($isGm || !empty((dec($c['settings_json']) ?: [])['players_see_future_weather'])) $camp['seed'] = (int)$c['seed'];

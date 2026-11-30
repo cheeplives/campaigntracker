@@ -423,6 +423,14 @@
   const unitSystem = () => myUnits() || campUnits();
   /** The temperature unit to show: °C for Metric, °F for Imperial, or 'none' when the campaign hides temperatures. */
   const tempUnit = () => (campHidesTemps() ? 'none' : unitSystem() === 'imperial' ? 'F' : 'C');
+  /** How temperatures are written on the page, for E.fmtTemp: the unit alone, a word and the number ("Hot, 31°C"), or
+   * the word alone. The campaign's Temperatures setting picks; "Words for players" keeps the number for GMs. */
+  const tempShow = () => {
+    const u = tempUnit(), style = settings().temp_style;
+    if (u === 'none') return u;
+    if (style === 'words' || (style === 'words_players' && !isGM())) return 'words';
+    return style === 'both' || style === 'words_players' ? `${u}:words` : u;
+  };
   const tempSym = unit => E.TEMP_UNITS[unit]?.sym.trim() || '°C';
   const shiftNames = () => E.shiftNames(cal());
 
@@ -647,24 +655,27 @@
   const moonRegion = (d, region) => (d === today() ? currentRegion() || region : region);
   function moonBadges(d, region = currentRegion()) {
     region = moonRegion(d, region);
-    return E.moons(cal(), d, region).map(m => el('span', { class: 'moon', 'data-tip': `${m.name}: ${m.label} (${Math.round(m.illum * 100)}% lit)${m.redMoon && region ? `, as seen from ${region.name}` : ''}. Moonlight brightens the dusk and overnight shifts under sun & moons lighting.` },
+    return E.moons(cal(), d, region).map(m => el('span', { class: 'moon' + (m.hidden ? ' moon-hidden' : ''), 'data-tip': `${m.name}: ${m.label} (${Math.round(m.illum * 100)}% lit)${m.redMoon && region ? `, as seen from ${region.name}` : ''}.${m.hidden ? ' Hidden from players: they never see this moon, though its light still counts.' : ''} Moonlight brightens the dusk and overnight shifts under sun & moons lighting.` },
       moonGlyph(m)));
   }
   /** A moon's phase as an icon: the emoji, or for the Red Moon a drawing of it, red where lit and black where not. */
   function moonGlyph(m) {
-    if (!m.redMoon) return el('span', { style: m.color && cal().moons.length > 1 ? { filter: `drop-shadow(0 0 2px ${m.color})` } : {} }, m.icon);
+    // a moon with a shadow colour is drawn too, lit in its colour and dark in its shadow
+    const drawn = m.redMoon || /^#[0-9a-f]{6}$/i.test(m.shadow || '');
+    if (!drawn) return el('span', { style: m.color && cal().moons.length > 1 ? { filter: `drop-shadow(0 0 2px ${m.color})` } : {} }, m.icon);
+    const litColor = m.color || (m.redMoon ? '#c8513a' : '#e8e4d8');
     const ns = 'http://www.w3.org/2000/svg', svg = document.createElementNS(ns, 'svg');
     svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('class', 'moon-svg'); svg.setAttribute('aria-hidden', 'true');
     const disc = document.createElementNS(ns, 'circle');
-    disc.setAttribute('cx', 12); disc.setAttribute('cy', 12); disc.setAttribute('r', 10); disc.setAttribute('fill', '#111');
-    disc.setAttribute('stroke', m.color || '#c8513a'); disc.setAttribute('stroke-width', 0.75);
+    disc.setAttribute('cx', 12); disc.setAttribute('cy', 12); disc.setAttribute('r', 10); disc.setAttribute('fill', /^#[0-9a-f]{6}$/i.test(m.shadow || '') ? m.shadow : '#111');
+    disc.setAttribute('stroke', litColor); disc.setAttribute('stroke-width', 0.75);
     svg.append(disc);
     if (m.illum > 0.001) {
       // the lit side: a half disc, then back along the terminator, an ellipse as wide as cos(phase) of the radius
       const ph = m.phase, waxing = ph <= 0.5, rx = Math.abs(Math.cos(2 * Math.PI * ph)) * 10, gibbous = ph > 0.25 && ph < 0.75;
       const lit = document.createElementNS(ns, 'path');
       lit.setAttribute('d', `M12 2 A10 10 0 0 ${waxing ? 1 : 0} 12 22 A${rx.toFixed(3)} 10 0 0 ${waxing === gibbous ? 1 : 0} 12 2 Z`);
-      lit.setAttribute('fill', m.color || '#c8513a');
+      lit.setAttribute('fill', litColor);
       svg.append(lit);
     }
     return el('span', { class: 'moon-glyph' }, svg);
@@ -684,7 +695,7 @@
     if (w.partial && what === FORECAST_TIP) what = SO_FAR_TIP;
     const def = E.WEATHER[w.type] || {};
     const mods = [def.day ? `daytime visibility ${def.day > 0 ? '+' : ''}${def.day}` : null, def.night ? `overnight ${def.night > 0 ? '+' : ''}${def.night}` : null].filter(Boolean);
-    return el('span', { class: 'wx', 'data-tip': `${what}\n${def.label}${mods.length ? `: ${mods.join(', ')}` : ': no effect on visibility'}${wxTip(w)}` }, `${def.icon || ''} ${E.weatherLabel(w, tempUnit())}`);
+    return el('span', { class: 'wx', 'data-tip': `${what}\n${def.label}${mods.length ? `: ${mods.join(', ')}` : ': no effect on visibility'}${wxTip(w)}` }, `${def.icon || ''} ${E.weatherLabel(w, tempShow())}`);
   }
   /** The weather in each of day d's shifts (or hours), worked out from the day's forecast w for its four quarters. On today, a player
    * without future weather gets only the shifts so far from the server (w.partial), never the forecast. */
@@ -735,7 +746,12 @@
       `💨 ${E.WIND[lv]}`, el('span', { class: 'small muted' }, ` ${speed}`));
   }
   /** A temperature rounded to the nearest 5 in the campaign's unit, the way a forecast gives it ('around 15°C'). */
-  const roughTemp = c => { const u = tempUnit(); return u === 'none' || typeof c !== 'number' ? '' : `${Math.round(E.toTempUnit(c, u) / 5) * 5}${E.TEMP_UNITS[u]?.sym || '°C'}`; };
+  const roughTemp = c => {
+    const u = tempUnit();
+    if (u === 'none' || typeof c !== 'number') return '';
+    if (tempShow() === 'words') return E.tempWord(c).toLowerCase();
+    return `${Math.round(E.toTempUnit(c, u) / 5) * 5}${E.TEMP_UNITS[u]?.sym || '°C'}`;
+  };
   /** The general outlook for day d (forecast w) and the two days after: worked out here where the page has the seed, else
    * the copy the GM's browser saved with today's weather. [] when there is none. */
   function outlookFor(d, region, w) {
@@ -754,7 +770,7 @@
       el('div', { class: 'tv-fc-pop surface-float' },
         el('ul', { class: 'forecast-list' }, days.map(x => {
           const def = E.WEATHER[x.type] || {};
-          const temps = [x.hi !== null && roughTemp(x.hi) ? `high around ${roughTemp(x.hi)}` : null, x.lo !== null && roughTemp(x.lo) ? `low around ${roughTemp(x.lo)}` : null].filter(Boolean).join(', ');
+          const temps = [x.hi !== null && roughTemp(x.hi) ? `${tempShow() === 'words' ? 'the day' : 'high around'} ${roughTemp(x.hi)}` : null, x.lo !== null && roughTemp(x.lo) ? `${tempShow() === 'words' ? 'the night' : 'low around'} ${roughTemp(x.lo)}` : null].filter(Boolean).join(', ');
           return el('li', {}, el('b', {}, dayName(x)), el('span', {}, `${def.icon || ''} ${E.outlookWords(x.type)}`),
             el('span', { class: 'small muted' }, clean([temps ? temps[0].toUpperCase() + temps.slice(1) : null, open ? `${E.WIND[x.wind || 0].toLowerCase()} (${E.windSpeed(x.wind || 0, unitSystem())})` : null]).join(' · ')));
         })),
@@ -765,14 +781,14 @@
     const c = cal(), p = E.fromAbs(c, abs ?? today());
     // with eras the year is typed as its number in an era (27 RA), and the era is picked next to it
     const at = E.eraOf(c, p.year), eras = E.eraList(c);
-    const y = el('input', { type: 'number', value: eras.length ? at.year : p.year, class: 'w-year', 'aria-label': 'Year' });
+    const y = el('input', { type: 'number', value: at.year, class: 'w-year', 'aria-label': 'Year' });
     const era = eras.length ? select([...eras.map(e => [e.index, e.abbr || e.name]), ['', 'Calendar year']], at.era ? at.era.index : '',
       { 'aria-label': 'Era', 'data-tip': 'The era the year is counted in. Calendar year: the plain year number, ignoring eras' }) : null;
     const m = select(c.months.map((mo, i) => [i, mo.name]), p.month, { 'aria-label': 'Month' });
     const d = el('input', { type: 'number', min: 1, value: p.day, class: 'w-day', 'aria-label': 'Day' });
     const wrap = el('span', { class: 'datepick' }, ...clean([d, m, y, era]));
     wrap.getAbs = () => {
-      const yy = era && era.value !== '' ? E.eraYear(c.eras[Number(era.value)], Number(y.value)) : Number(y.value), mm = Number(m.value);
+      const yy = era && era.value !== '' ? E.eraYear(c.eras[Number(era.value)], Number(y.value)) : E.yearFromNumber(c, Number(y.value)), mm = Number(m.value);
       const len = E.monthLength(c, yy, mm);
       return E.toAbs(c, yy, mm, Math.max(1, Math.min(Number(d.value) || 1, len)));
     };
@@ -1314,6 +1330,13 @@
         toast(`Imported ${r.calendar.name || 'the calendar'}${r.holidays.length ? ` and ${r.holidays.length} holiday${r.holidays.length === 1 ? '' : 's'}` : ''}`);
       } catch (err) { toast(err.message, true); }
     }, 'small', 'Start from a calendar exported from another campaign (Settings → Tools → Export calendar), with its holidays and the date it had reached');
+    const randomBtn = btn('Roll a random calendar', () => {
+      presets.random = E.randomCalendar(Math.floor(Math.random() * 1e9));
+      presetSel.querySelector('option[value=random]')?.remove();
+      presetSel.append(el('option', { value: 'random' }, presets.random.label));
+      presetSel.value = 'random';
+      presetSel.dispatchEvent(new Event('change'));
+    }, 'small', 'Make up a calendar: months, a week, seasons and moons with invented names. Press again for another. Everything can be changed afterwards in Settings');
     const startWrap = el('div');
     // the Custom preset's months, set on this form: how many there are and each one's length
     let customMonths = E.PRESETS.custom.calendar.months.map(m => ({ ...m }));
@@ -1452,7 +1475,7 @@
       field('Description', el('textarea', { name: 'description', rows: 2 })),
       field('Calendar preset', presetSel, 'Every preset can be fully customized afterwards (Settings tab).',
         'Sets the months, weekdays, moons, seasons, starting regions and holidays. Pick the closest one and edit it later, or import a calendar exported from another campaign.'),
-      el('div', { class: 'row' }, importBtn),
+      el('div', { class: 'row' }, importBtn, randomBtn),
       monthsWrap, startWrap,
       field('Time tracking', modeSel, 'You can change this later on the Settings tab.',
         'How each day is split. Four shifts: Dawn, Midday, Dusk and Overnight, about six hours each. Two shifts: Day and Night. Hours: every hour of the day from midnight, like a normal calendar. Weather, light and visibility follow the time of day in every mode, and the travel planner counts in the same steps.'),
@@ -1573,7 +1596,7 @@
           el('div', { class: 'now-time' },
             el('a', { href: `#/c/${S.camp.id}/table`, class: 'now-date', 'data-tip': `The current ${word()} and date in the campaign. Click to open At the Table` }, `${shiftNames()[sh]} · ${E.fmtDate(c, d)}`),
             el('span', { class: 'now-meta' }, region ? el('span', { 'data-tip': `Where the party is today: ${regionSummary(region)}` }, `📍 ${region.name}`) : null, ' ',
-              weatherText(sw, w?.partial ? `Weather this ${shiftNames()[sh]}` : `Weather this ${shiftNames()[sh]}. Day's forecast: ${E.weatherLabel(w, tempUnit())}`), ' ', visPill(v), ' ', moonBadges(d, region),
+              weatherText(sw, w?.partial ? `Weather this ${shiftNames()[sh]}` : `Weather this ${shiftNames()[sh]}. Day's forecast: ${E.weatherLabel(w, tempShow())}`), ' ', visPill(v), ' ', moonBadges(d, region),
               hol.map(holidayChip)))),
         SaveState.node,
         isGM() ? passTime() : null]));
@@ -2133,13 +2156,14 @@
     const c = cal(), st = vs();
     const body = el('div', { class: 'card' });
     const anchor = st.anchor;
-    let from, to, title, titleTip, seasonLine = null;
+    let from, to, title, titleTip, seasonLine = null, cycleYear = null;
     if (st.mode === 'month') {
       const p = E.fromAbs(c, anchor);
       from = E.toAbs(c, p.year, p.month, 1);
       to = from + E.monthLength(c, p.year, p.month) - 1;
-      title = `${c.months[p.month].name} ${E.yearLabel(c, p.year)}`;
+      title = `${monthNo(c, p.month)}${c.months[p.month].name} ${E.yearLabel(c, p.year)}`;
       titleTip = eraTip(c, p.year);
+      cycleYear = p.year;
       const segs = (c.seasons || []).length ? E.monthSeasons(c, p.year)[p.month].seasons : [];
       if (segs.length) seasonLine = el('div', { class: 'seasonline' }, segs.map((x, i) =>
         el('span', { class: 'seasonseg' }, seasonChip(x), i ? ` begins on day ${x.from}` : '')));
@@ -2149,13 +2173,19 @@
       to = from + E.yearLength(c, y) - 1;
       title = E.yearLabel(c, y);
       titleTip = eraTip(c, y);
+      cycleYear = y;
     } else {
       // walk back to the first weekday, then forward through a full week (festival days have no weekday)
       const wl = E.weekLength(c);
       let start = anchor, guard = 0;
       if (c.weekdays.length) while (E.weekday(c, start) !== 0 && guard++ < 400) start--;
       let end = start, n = 0;
-      while (n < wl && end - start < 400) { if (!c.weekdays.length || E.weekday(c, end) !== null) n++; end++; }
+      while (n < wl && end - start < 400) {
+        // where every month starts its own week, a month's last week stops at the month's end
+        if (c.weekReset && end > start && E.weekday(c, end) === 0) break;
+        if (!c.weekdays.length || E.weekday(c, end) !== null) n++;
+        end++;
+      }
       from = start; to = end - 1;
       title = `${E.fmtDate(c, from, { noWeekday: true })} – ${E.fmtDate(c, to, { noWeekday: true })}`;
     }
@@ -2170,7 +2200,11 @@
         }
         st.anchor = E.toAbs(c, y, m, 1);
       } else if (st.mode === 'year') st.anchor = E.toAbs(c, E.fromAbs(c, anchor).year + dir, 0, 1);
-      else st.anchor = anchor + dir * E.weekLength(c);
+      else if (c.weekReset) { // weeks are uneven here: go to the day after this one's last, or the day before its first
+        let next = dir > 0 ? to + 1 : from - 1;
+        for (let guard = 0; guard < 400 && E.weekday(c, next) === null; guard++) next += dir;
+        st.anchor = next;
+      } else st.anchor = anchor + dir * E.weekLength(c);
       route();
     };
     const jump = datePicker(anchor);
@@ -2181,9 +2215,13 @@
         btn('Month', () => { st.mode = 'month'; route(); }, st.mode === 'month' ? 'small on' : 'small', 'A month grid with weather, moon phases and events'),
         btn('Week', () => { st.mode = 'week'; route(); }, st.mode === 'week' ? 'small on' : 'small', hourMode() ? 'One row per day showing the hours with an activity, their visibility and activity' : 'One row per day showing every shift, its visibility and activity'),
         btn('Year', () => { st.mode = 'year'; route(); }, st.mode === 'year' ? 'small on' : 'small', 'Every month of the year on one page. Click a month\'s name to open it, or a day to open the day'))),
-      el('span', { class: 'jump' }, jump, btn('Go', () => { st.anchor = jump.getAbs(); route(); }, 'small', 'Show the date picked on the left')));
+      el('span', { class: 'jump' }, jump, btn('Go', () => { st.anchor = jump.getAbs(); route(); }, 'small', 'Show the date picked on the left')),
+      btn('Print', printCalendar, 'small cal-print', 'Print what is showing, or save it as a PDF: the month, week or year on its own, without the tabs and buttons'));
 
-    mount(...campaignHeader('calendar'), toolbar, seasonLine, body);
+    // each cycle's name for the year shown, like "Zodiac: Rat"
+    const cycles = cycleYear === null ? [] : E.cyclesOf(c, cycleYear);
+    const cycleLine = cycles.length ? el('div', { class: 'cycleline muted small' }, cycles.map(x => el('span', { class: 'cycleseg' }, x.name ? `${x.name}: ` : '', el('strong', {}, x.value)))) : null;
+    mount(...campaignHeader('calendar'), toolbar, cycleLine, seasonLine, body);
     body.append(el('p', { class: 'muted' }, 'Loading…'));
     const data = await fetchRange(from, to);
     const missing = []; for (let d = from; d <= to; d++) if (!data.days.get(d)?.weather) missing.push(d);
@@ -2196,6 +2234,18 @@
     }
   }
 
+  /** "3. " before a month's name where the calendar numbers its months: its place among the months, festival days left out. */
+  function monthNo(c, m) {
+    if (!c.monthNumbers || c.months[m].intercalary) return '';
+    return `${c.months.slice(0, m + 1).filter(x => !x.intercalary).length}. `;
+  }
+  /** Print the calendar as it is showing. The page's print styles leave only the title and the days while this runs. */
+  function printCalendar() {
+    document.body.classList.add('print-calendar');
+    const done = () => { document.body.classList.remove('print-calendar'); window.removeEventListener('afterprint', done); };
+    window.addEventListener('afterprint', done);
+    window.print();
+  }
   function dayEvents(data, d) { return data.events.filter(e => Number(e.abs_day) <= d && Number(e.end_day ?? e.abs_day) >= d); }
   function dayShifts(data, d) { const o = {}; data.shifts.filter(s => Number(s.abs_day) === d).forEach(s => (o[s.shift] = s)); return o; }
 
@@ -2209,7 +2259,7 @@
       for (const [t, label, icon] of [[0, 'New', '🌑'], [0.25, 'First quarter', '🌓'], [0.5, 'Full', '🌕'], [0.75, 'Last quarter', '🌗']]) {
         const x = dist(m.phase, t);
         // the Red Moon goes by its own phase names (Black, Empty Half, Full, Full Half) and is drawn red and black
-        if (x < 0.06 && x <= dist(before[i].phase, t) && x < dist(after[i].phase, t)) out.push(m.redMoon ? { ...m, glyph: moonGlyph(m) } : { name: m.name, label, icon });
+        if (x < 0.06 && x <= dist(before[i].phase, t) && x < dist(after[i].phase, t)) out.push(m.redMoon ? { ...m, glyph: moonGlyph(m) } : { name: m.name, label, icon, glyph: m.shadow ? moonGlyph(m) : null });
       }
     });
     return out;
@@ -2228,6 +2278,15 @@
   const reminderTip = rs => rs.map(x => `🔔 ${shiftNames()[E.mod(x.due_shift, spd())]}: ${x.title}`).join('\n');
   const evLine = e => el('div', { class: 'evline' + (Number(e.is_secret) ? ' secret' : ''), 'data-tip': Number(e.is_secret) ? 'Secret event: only GMs can see it' : null },
     Number(e.is_secret) ? '🔒 ' : el('span', { class: 'evdot', style: e.tags?.length ? { color: e.tags[0].color } : null }, '● '), e.title);
+  /** The classes that tint a day by its season, when the calendar asks for it: the party's region's season, by climate. */
+  function seasonTint(d) {
+    const c = cal();
+    if (!c.seasonTint) return [];
+    const t = E.season(c, d, currentRegion()?.settings?.hemisphere).type;
+    return t && t !== 'none' ? ['tint', `tint-${t}`] : [];
+  }
+  /** The year's turning points on day d (longest day, shortest day, an equinox), as the party's region sees them. */
+  const sunMarks = d => E.sunEventsOn(cal(), d, currentRegion()?.settings?.hemisphere);
   function dayCell(d, data, compact) {
     const c = cal(), p = E.fromAbs(c, d), row = data.days.get(d);
     const evs = dayEvents(data, d), hol = E.holidaysOn(c, S.holidays, d), rems = dayReminders(d), np = data.notes.get(d);
@@ -2237,9 +2296,12 @@
     if (d < today()) cls.push('past');
     if (p.intercalary) cls.push('festival');
     if (evs.length || hol.length) cls.push('has-ev');
+    cls.push(...seasonTint(d));
     return el('a', { class: cls.join(' '), href: `#/c/${S.camp.id}/day/${d}` },
-      el('div', { class: 'dc-top' }, el('span', { class: 'dnum' }, p.intercalary && E.monthLength(c, p.year, p.month) === 1 ? c.months[p.month].name : p.day),
-        el('span', { class: 'dc-icons' }, def ? el('span', { 'data-tip': E.weatherLabel(w, tempUnit()) + wxTip(w) }, def.icon) : null,
+      el('div', { class: 'dc-top' }, el('span', { class: 'dnum' }, p.intercalary && E.monthLength(c, p.year, p.month) === 1 ? c.months[p.month].name : p.day,
+        c.dayOfYear ? el('span', { class: 'dc-doy', 'data-tip': `Day ${p.doy + 1} of the year` }, p.doy + 1) : null),
+        el('span', { class: 'dc-icons' }, def ? el('span', { 'data-tip': E.weatherLabel(w, tempShow()) + wxTip(w) }, def.icon) : null,
+          compact ? null : sunMarks(d).map(x => el('span', { 'data-tip': x.label }, '☀')),
           compact ? null : keyMoonPhases(d).map(m => el('span', { 'data-tip': `${m.name}: ${m.label} moon` }, m.glyph || m.icon)),
           rems.length ? el('span', { class: 'dc-bell', 'data-tip': reminderTip(rems) }, '🔔') : null)),
       hol.map(x => el('div', { class: 'chip', style: { background: x.color }, 'data-tip': x.description || `Holiday: ${x.name}` }, x.name)),
@@ -2275,7 +2337,8 @@
     if (d < today()) cls.push('past');
     if (p.intercalary) cls.push('festival');
     if (evs.length || hol.length) cls.push('has-ev');
-    const tipLines = [E.fmtDate(c, d), w ? E.weatherLabel(w, tempUnit()) : null, ...keyMoonPhases(d).map(m => `${m.icon} ${m.name}: ${m.label} moon`),
+    cls.push(...seasonTint(d));
+    const tipLines = [E.fmtDate(c, d), w ? E.weatherLabel(w, tempShow()) : null, ...sunMarks(d).map(x => `☀ ${x.label}`), ...keyMoonPhases(d).map(m => `${m.icon} ${m.name}: ${m.label} moon`),
       ...hol.map(x => `Holiday: ${x.name}`), ...evs.map(e => `${Number(e.is_secret) ? '🔒' : '●'} ${e.title}`),
       ...rems.map(x => `🔔 ${x.title}`), np ? `📝 ${np.count} note${np.count > 1 ? 's' : ''}` : null].filter(Boolean);
     return el('a', { class: cls.join(' '), href: `#/c/${S.camp.id}/day/${d}`, 'data-tip': tipLines.join('\n'),
@@ -2297,7 +2360,7 @@
       for (let d = start; d < start + len; d++) cells.push(yearCell(d, data));
       const cols = weeks ? wl : Math.min(wl, len);
       const open = el('button', { type: 'button', class: 'ym-name', 'data-tip': `Open ${mo.name} in the month view`,
-        onclick: () => { st.mode = 'month'; st.anchor = start; route(); } }, len === 1 && mo.intercalary ? `★ ${mo.name}` : mo.name);
+        onclick: () => { st.mode = 'month'; st.anchor = start; route(); } }, len === 1 && mo.intercalary ? `★ ${mo.name}` : `${monthNo(c, m)}${mo.name}`);
       months.push(el('div', { class: 'ymonth' + (mo.intercalary ? ' festival' : '') + (today() >= start && today() < start + len ? ' current' : '') },
         open,
         weeks ? el('div', { class: 'ygrid ygrid-head', style: { gridTemplateColumns: `repeat(${wl}, minmax(0,1fr))` } }, c.weekdays.map(n => el('span', { 'data-tip': n }, n.slice(0, 2)))) : null,
@@ -2327,7 +2390,7 @@
           const sw = sws[i] || null, v = E.visibility(c, reg, sw, d, i, s.visibility_override);
           const isNow = d * spd() + i === nowShift();
           return el('div', { class: 'shiftbox' + (isNow ? ' now' : ''), 'data-tip': isNow ? `This is the current ${word()}` : null },
-            el('div', { class: 'sb-head' }, el('span', {}, names[i], sw ? el('span', { class: 'sb-wx', 'data-tip': E.weatherLabel(sw, tempUnit()) + wxTip(sw) }, ` ${E.WEATHER[sw.type]?.icon || ''}`) : null), visPill(v)),
+            el('div', { class: 'sb-head' }, el('span', {}, names[i], sw ? el('span', { class: 'sb-wx', 'data-tip': E.weatherLabel(sw, tempShow()) + wxTip(sw) }, ` ${E.WEATHER[sw.type]?.icon || ''}`) : null), visPill(v)),
             el('div', { class: 'sb-act' }, s.activity || el('span', { class: 'muted' }, '—')),
             shiftNotesOf(i).map(n => el('div', { 'data-tip': `${noteWho(n)}: ${n.text}` }, notePreview(n, 'wr-note'))));
         }))));
@@ -2354,7 +2417,7 @@
     const c = cal(), x = await loadDay(d);
     const toCalendar = btn('Back to calendar', () => { vs().anchor = d; location.hash = `#/c/${S.camp.id}/calendar`; }, 'small',
       'Return to the calendar, showing this day');
-    const exportBtn = btn('⬇ Export', () => DayExport.download({ camp: S.camp, role: S.role, regions: S.regions, holidays: S.holidays, tempUnit: tempUnit(), d, data: x.r }), 'small',
+    const exportBtn = btn('⬇ Export', () => DayExport.download({ camp: S.camp, role: S.role, regions: S.regions, holidays: S.holidays, tempUnit: tempShow(), d, data: x.r }), 'small',
       'Download this day as a Markdown file (events, weather, notes and shifts) to paste into Scabard or another wiki. It holds only what you can see here');
     const nav = el('div', { class: 'calbar' },
       el('a', { class: 'button small', href: `#/c/${S.camp.id}/day/${d - 1}` }, '◀ Previous day'),
@@ -2391,8 +2454,8 @@
         groundNow ? el('div', {}, el('span', { class: 'lbl' }, d === today() ? 'Ground now' : 'Ground at day\'s end',
           tip('Snow lying on the ground, or how wet or frozen it is, from the weather of the days before. Each shift card shows it as the day goes on')), groundText(groundNow, d)) : null,
         sun ? el('div', { class: 'sun' }, el('span', { class: 'lbl' }, 'Sun', tip('Sunrise and sunset, blended between the times set on the seasons in Settings, and taken from half a year away for regions in the other hemisphere. Natural light at dawn and dusk follows them')),
-          `☀ Sunrise ${E.fmtClock(sun.sunrise)} · Sunset ${E.fmtClock(sun.sunset)}`, el('div', { class: 'small muted' }, `${fmtDaylight(sun.daylight)} of daylight`)) : null,
-        el('div', {}, el('span', { class: 'lbl' }, 'Moons'), E.moons(c, d, moonRegion(d, region)).map(m => el('div', {}, m.redMoon ? moonGlyph(m) : m.icon, ` ${m.name}: ${m.label} (${Math.round(m.illum * 100)}%)`,
+          `☀ Sunrise ${E.fmtClock(sun.sunrise)} · Sunset ${E.fmtClock(sun.sunset)}`, el('div', { class: 'small muted' }, `${fmtDaylight(sun.daylight)} of daylight${E.sunEventsOn(c, d, region?.settings?.hemisphere).map(x => `. ${x.label}`).join('')}`)) : null,
+        el('div', {}, el('span', { class: 'lbl' }, 'Moons'), E.moons(c, d, moonRegion(d, region)).map(m => el('div', {}, m.redMoon || m.shadow ? moonGlyph(m) : m.icon, ` ${m.name}: ${m.label} (${Math.round(m.illum * 100)}%)`, m.hidden ? el('span', { class: 'muted small', 'data-tip': 'Players never see this moon. Its light still counts toward visibility for everyone' }, ' 🔒 hidden from players') : null,
           m.redMoon && moonRegion(d, region) && moonRegion(d, region) !== region ? ` from ${moonRegion(d, region).name}` : ''))),
         hol.length ? el('div', {}, el('span', { class: 'lbl' }, 'Holidays'), hol.map(x => el('div', {}, holidayChip(x), x.description ? ` ${x.description}` : ''))) : null,
         // At the Table already shows the shift the clock is on.
@@ -2948,7 +3011,7 @@
     return el('div', { class: 'dh-strip' + (hourMode() ? ' hours' : ''), style: spd() === 2 ? { gridTemplateColumns: 'repeat(2, minmax(64px, 1fr))', maxWidth: '240px' } : {} }, names.map((_, i) => {
       const x = sws[i] || null, cls = ['dh-step'];
       if (i === sh) cls.push('now'); else if (i < sh) cls.push('past');
-      const wxt = x ? `${names[i]}: ${E.weatherLabel(x, tempUnit())}${wxTip(x)}` : `${names[i]}: weather not known yet`;
+      const wxt = x ? `${names[i]}: ${E.weatherLabel(x, tempShow())}${wxTip(x)}` : `${names[i]}: weather not known yet`;
       const kids = [el('span', { class: 'dh-step-icon' }, x ? E.WEATHER[x.type]?.icon || '' : '?'), el('span', { class: 'small' }, names[i])];
       if (i === sh) return el('div', { class: cls.join(' '), 'data-tip': `${wxt}. The campaign clock is on this ${word()}` }, el('span', { class: 'nowtag' }, 'NOW'), ...kids);
       if (!isGM()) return el('div', { class: cls.join(' '), 'data-tip': wxt }, ...kids);
@@ -6280,6 +6343,12 @@
       const inMonth = hasYear(r.month) && Number(r.month) >= 0 ? ` in ${mname}` : '';
       return `Every ${ph.toLowerCase()} ${ph === 'New' || ph === 'Full' ? 'moon' : ''} of ${moon}${inMonth}${tail}`.replace(/\s+/g, ' ');
     }
+    if (r.type === 'sun') return `${often}: ${(E.SUN_EVENTS[r.event] || '?').toLowerCase()}${tail}`;
+    if (r.type === 'chance') return `A ${Number(r.percent) || 0}% chance each day${tail}`;
+    if (r.type === 'relative') {
+      const other = S.holidays.find(h => String(h.id) === String(r.to)), n = Math.trunc(Number(r.offset)) || 0;
+      return `${n === 0 ? 'The same day as' : `${Math.abs(n)} day${Math.abs(n) === 1 ? '' : 's'} ${n > 0 ? 'after' : 'before'}`} ${other ? other.name : 'a holiday that is gone'}${tail}`;
+    }
     return '?';
   }
   function viewHolidays() {
@@ -6300,8 +6369,18 @@
     const hasWeeks = c.weekdays.length > 0 || r.type === 'nth_weekday';
     // likewise moon phases need a moon
     const hasMoons = (c.moons || []).length > 0 || r.type === 'moon_phase';
+    // a solstice or equinox comes from the seasons' sunrise and sunset times
+    const hasSun = (c.seasons || []).some(s => s.sunrise && s.sunset) || r.type === 'sun';
+    // a holiday can follow any other that doesn't itself follow this one
+    const others = S.holidays.filter(h => h.id !== x.id && !(h.rule?.type === 'relative' && String(h.rule.to) === String(x.id)));
     const type = select([['fixed', 'Same date every year'], ...(hasWeeks ? [['nth_weekday', 'Nth weekday of a month']] : []), ['once', 'One time only'], ['every_n', 'Every N days'],
-      ...(hasMoons ? [['moon_phase', 'Moon phase']] : [])], r.type, { name: 'type' });
+      ...(hasMoons ? [['moon_phase', 'Moon phase']] : []), ...(hasSun ? [['sun', 'Solstice or equinox']] : []),
+      ...(others.length || r.type === 'relative' ? [['relative', 'Days before or after another holiday']] : []), ['chance', 'A random chance each day']], r.type, { name: 'type' });
+    const sunSel = select(Object.entries(E.SUN_EVENTS), r.event || 'longest', { name: 'sun_event' });
+    const toSel = select(others.map(h => [h.id, h.name]), r.to ?? others[0]?.id, { name: 'rel_to' });
+    const offIn = el('input', { type: 'number', min: 0, name: 'rel_days', value: Math.abs(Math.trunc(Number(r.offset)) || 0) || (r.type === 'relative' ? 0 : 1) });
+    const dirSel = select([['after', 'After'], ['before', 'Before']], Number(r.offset) < 0 ? 'before' : 'after', { name: 'rel_dir' });
+    const pctIn = el('input', { type: 'number', min: 0.1, max: 100, step: 'any', name: 'percent', value: r.percent || 10 });
     const monthSel = select(c.months.map((m, i) => [i, m.name]), r.month ?? 0, { name: 'month' });
     const moonSel = select((c.moons || []).map((m, i) => [i, m.name]), r.moon ?? 0, { name: 'moon' });
     const phaseSel = select(E.MOON_PHASES.map(([label, icon], i) => [i, `${icon} ${label}`]), r.phase ?? 4, { name: 'phase' });
@@ -6326,11 +6405,16 @@
       moon: field('Moon', moonSel), phase: field('Phase', phaseSel, null, 'Falls on the one day each cycle when the moon is nearest this phase'), moon_month: field('Only in', moonMonthSel, null, 'Every time the phase comes round, or only when it falls in one month'),
       every_years: field('Every (years)', everyIn, null, '1 for every year, 4 for every fourth year (counted from the first year, or the calendar\'s first year if that is blank)'),
       limit: field('Runs', limitSel, null, 'Forever, only between two years, or a set number of times from the first year'),
+      sun_event: field('Which', sunSel, null, 'Worked out from the sunrise and sunset times on the seasons, as the calendar\'s own hemisphere has them. The equinoxes are the days when day and night are nearest equal'),
+      rel_to: field('Holiday', toSel, null, 'Counted from the first day of each time that holiday comes round. Players only see this one where they can see that one'),
+      rel_days: field('Days', offIn), rel_dir: field('Before or after', dirSel),
+      percent: field('Chance each day (%)', pctIn, null, 'Each day is rolled once and stays that way, for everyone. 10 comes up about one day in ten'),
       from_year: field('First year', fromIn, eraHint), until_year: field('Last year', untilIn, eraHint), times: field('Times', timesIn),
     };
-    const show = { fixed: ['month', 'day', 'every_years', 'limit'], nth_weekday: ['n', 'weekday', 'month', 'every_years', 'limit'], once: ['once'], every_n: ['start', 'interval', 'limit'], moon_phase: ['moon', 'phase', 'moon_month', 'limit'] };
+    const show = { fixed: ['month', 'day', 'every_years', 'limit'], nth_weekday: ['n', 'weekday', 'month', 'every_years', 'limit'], once: ['once'], every_n: ['start', 'interval', 'limit'], moon_phase: ['moon', 'phase', 'moon_month', 'limit'],
+      sun: ['sun_event', 'every_years', 'limit'], relative: ['rel_to', 'rel_days', 'rel_dir', 'limit'], chance: ['percent', 'limit'] };
     // moon phases can't count times, and every N days counts from its first occurrence, not a year
-    const limits = { moon_phase: ['', 'years'] };
+    const limits = { moon_phase: ['', 'years'], relative: ['', 'years'], chance: ['', 'years'] };
     const sync = () => {
       const t = type.value, on = [...show[t]];
       [...limitSel.options].forEach(o => (o.hidden = !!limits[t] && !limits[t].includes(o.value)));
@@ -6347,7 +6431,7 @@
     const f = el('form', { class: 'card' }, el('h3', {}, x.id ? `Edit ${x.name}` : 'New holiday'),
       el('div', { class: 'grid2' },
         field('Name', el('input', { name: 'name', value: x.name || '', required: true })),
-        field('Repeats', type, null, 'Same date: e.g. 1 January every year. Nth weekday: e.g. the last Thursday of November. One time only: a single date. Every N days: a fixed cycle from a first date. Moon phase: e.g. every full moon'),
+        field('Repeats', type, null, 'Same date: e.g. 1 January every year. Nth weekday: e.g. the last Thursday of November. One time only: a single date. Every N days: a fixed cycle from a first date. Moon phase: e.g. every full moon. Solstice or equinox: the longest or shortest day. Before or after another holiday: e.g. 3 days after the Harvest Festival. A random chance: e.g. a 10% chance of a market day'),
         ...Object.values(parts),
         field('Lasts (days)', el('input', { type: 'number', min: 1, name: 'span', value: r.span || 1 }), null, 'For festivals that run over several days'),
         field('Color', el('input', { type: 'color', name: 'color', value: /^#[0-9a-f]{6}$/i.test(x.color) ? x.color : '#b8860b' }), null, 'The holiday\'s label color on the calendar'),
@@ -6364,7 +6448,11 @@
       if (v.type === 'once') rule.abs_day = oncePick.getAbs();
       if (v.type === 'every_n') Object.assign(rule, { start: startPick.getAbs(), interval: Math.max(1, Number(v.interval) || 1) });
       if (v.type === 'moon_phase') Object.assign(rule, { moon: Number(v.moon), phase: Number(v.phase), ...(Number(v.moon_month) >= 0 ? { month: Number(v.moon_month) } : {}) });
-      if (v.type === 'fixed' || v.type === 'nth_weekday') {
+      if (v.type === 'sun') rule.event = v.sun_event;
+      if (v.type === 'relative') Object.assign(rule, { to: Number(v.rel_to), offset: (v.rel_dir === 'before' ? -1 : 1) * Math.max(0, Math.trunc(Number(v.rel_days)) || 0) });
+      // the seed fixes which days come up; a holiday keeps the one it was made with
+      if (v.type === 'chance') Object.assign(rule, { percent: Math.min(100, Math.max(0, Number(v.percent) || 0)), seed: r.type === 'chance' && r.seed !== undefined ? r.seed : Math.floor(Math.random() * 1e9) });
+      if (v.type === 'fixed' || v.type === 'nth_weekday' || v.type === 'sun') {
         const every = Math.max(1, Math.trunc(Number(v.every_years)) || 1);
         if (every > 1) rule.every_years = every;
       }
@@ -7317,7 +7405,9 @@
           'The rates the weather tooltips give for rain, snow and hail are the usual intensity bands, rounded: ', cite('rain'), ', ', cite('snowfall'), ' and ', cite('hail'), '.'),
         p('Game tuning, not measurements: how often thunderstorms, fog and dust storms turn up (0–3) in each class, the weather mix of the simple climates, ',
           'how each kind of weather changes visibility, how the four shifts ease off from the day\'s forecast, and the ground conditions model (how much snow and rain each kind of weather leaves, ',
-          'how fast it melts and dries, and where the ground turns soft, muddy or frozen). These are the app\'s own choices, and a GM can change them for one campaign under Settings → Weather tuning.')),
+          'how fast it melts and dries, and where the ground turns soft, muddy or frozen). These are the app\'s own choices, and a GM can change them for one campaign under Settings → Weather tuning.'),
+        p('The words for a temperature (Bitter cold below −25°C, then Freezing, Frosty, Cold, Chilly, Mild, Warm, Hot, Sweltering, and Scorching from 38°C) are the app\'s own bands too, not a published scale. ',
+          'The longest and shortest day and the equinoxes are worked out from the sunrise and sunset times the GM sets on the seasons.')),
       section('Calendars and holidays',
         list([
           ['Gregorian calendar months and leap years: ', cite('gregorian'), '. Season start dates (equinoxes and solstices): ', cite('usno'), '.'],
@@ -7642,7 +7732,7 @@
       ];
       view.append(head,
         el('div', { class: 'tv-grid' },
-          card('Weather', el('div', { class: 'big' }, weatherText(sw, cur?.x.w?.partial ? `Weather this ${names[nsh]}` : `Weather this ${names[nsh]}. Day's forecast: ${E.weatherLabel(cur?.x.w, tempUnit())}`))),
+          card('Weather', el('div', { class: 'big' }, weatherText(sw, cur?.x.w?.partial ? `Weather this ${names[nsh]}` : `Weather this ${names[nsh]}. Day's forecast: ${E.weatherLabel(cur?.x.w, tempShow())}`))),
           card('Light', el('div', { class: 'big' }, visPill(v))), moonCard, partyCard),
         big,
         el('section', { class: 'tv-sec' }, el('b', {}, 'Today'), todays.length ? el('ul', { class: 'tv-today' }, todays) : el('p', { class: 'muted small' }, 'Nothing on today')),
@@ -7801,7 +7891,7 @@
       const kids = [
         el('b', {}, before ? `◀ ${names[i]}` : `${names[i]} ▶`),
         el('span', { class: 'small muted' }, dd === d ? (before ? `The ${word()} before` : `The ${word()} after`) : E.fmtDate(c, dd, { noWeekday: true })),
-        y?.sw ? el('span', { class: 'small' }, `${E.WEATHER[y.sw.type]?.icon || ''} ${E.weatherLabel(y.sw, tempUnit())}`) : el('span', { class: 'small muted' }, 'Weather not known yet'),
+        y?.sw ? el('span', { class: 'small' }, `${E.WEATHER[y.sw.type]?.icon || ''} ${E.weatherLabel(y.sw, tempShow())}`) : el('span', { class: 'small muted' }, 'Weather not known yet'),
         act ? el('span', { class: 'small tv-side-act' }, act.length > 90 ? `${act.slice(0, 88)}…` : act) : null,
         near ? el('span', { class: 'small tv-side-near' }, `📍 Was near ${near}`) : null,
         evN ? el('span', { class: 'small' }, `📅 ${evN} event${evN === 1 ? '' : 's'}`) : null,
