@@ -29,7 +29,7 @@
   function calToText(c) {
     return {
       weekdays: (c.weekdays || []).join(', '),
-      months: c.months.map(m => [m.name, m.days, m.leapDays || 0, m.intercalary ? (m.keepWeekday ? 'festival weekday' : 'festival') : '', ruleToText(m.leapRule)].filter((x, i) => i < 3 || x).join(', ')).join('\n'),
+      months: c.months.map(m => [m.name, m.days, m.leapDays || 0, m.intercalary ? (m.keepWeekday ? 'festival weekday' : 'festival') : '', ruleToText(m.leapRule), Array.isArray(m.week) && m.week.length ? `week ${m.week.join(' / ')}` : ''].filter((x, i) => i < 3 || x).join(', ')).join('\n'),
       cycles: E.cycleList(c).map(y => [y.name, y.start, ...y.names].join(', ')).join('\n'),
       moons: (c.moons || []).map(m => [m.name, m.cycle, m.ref || 0, m.brightness ?? 1, m.color || '#e8e4d8', m.erratic ? 'erratic' : '', m.kind === 'red_moon' ? 'red moon' : '', m.hidden ? 'hidden' : '', m.shadow ? `shadow ${m.shadow}` : '',
         Number(m.phases) ? `phases ${m.phases}` : '', Array.isArray(m.pattern) && m.pattern.length ? `pattern ${m.pattern.join(' ')}` : ''].filter((x, i) => i < 5 || x).join(', ')).join('\n'),
@@ -64,15 +64,20 @@
     c.weekdays = v.weekdays.split(',').map(x => x.trim()).filter(Boolean);
     c.months = lines(v.months).map(([name, days, leap, ...rest]) => {
       // after the leap days, in either order: "festival" or "festival weekday", and the month's own leap rule ("every 19 from 3")
-      const fest = rest.find(x => /fest|inter/i.test(x)), rule = rest.find(x => /^every\b/i.test(x));
-      const odd = rest.find(x => x && x !== fest && x !== rule);
-      if (odd) throw new Error(`${name}: can't read "${odd}". After the leap days a month takes "festival", "festival weekday" or a leap rule like "every 4".`);
+      // and "week Firstday / Secondday / Thirdday" gives the month a week of its own
+      const week = rest.find(x => /^week\s/i.test(x)), fest = rest.find(x => x !== week && /fest|inter/i.test(x)), rule = rest.find(x => /^every\b/i.test(x));
+      const odd = rest.find(x => x && x !== fest && x !== rule && x !== week);
+      if (odd) throw new Error(`${name}: can't read "${odd}". After the leap days a month takes "festival", "festival weekday", a leap rule like "every 4", or a week of its own like "week Firstday / Secondday".`);
       // a month may have no days outside leap years (like Overlithe)
       const m = { name, days: Math.max(Number(leap) > 0 ? 0 : 1, Number(days) || 0) };
       if (Number(leap)) m.leapDays = Number(leap);
       if (fest && /fest|inter/i.test(fest)) m.intercalary = true;
       if (m.intercalary && /week/i.test(fest)) m.keepWeekday = true;
       if (rule) { if (!m.leapDays) throw new Error(`${name} has a leap rule but no leap days. Give it leap days, like "${name}, ${m.days}, 1, ${rule}".`); m.leapRule = textToRule(rule, name); }
+      if (week) {
+        m.week = week.replace(/^week\s+/i, '').split('/').map(x => x.trim()).filter(Boolean);
+        if (!m.week.length) throw new Error(`${name}: give the days of its week after "week", like "week Firstday / Secondday / Thirdday".`);
+      }
       // week names have no field of their own here, so a month keeps the ones it had under the same name
       const was = (base.months || []).find(o => o.name === name);
       if (was && was.weeks) m.weeks = was.weeks;
