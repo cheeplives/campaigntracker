@@ -3218,7 +3218,7 @@
     const tVal = w && typeof w.temp === 'number' ? E.toTempUnit(w.temp, tUnit, 1) : '';
     const temp = el('input', { type: 'number', name: 'temp', value: tVal, step: 'any', class: 'w-num' });
     const wind = select(E.WIND.map((n, i) => [i, `${n} (${E.windSpeed(i, unitSystem())})`]), w?.wind || 0, { name: 'wind' });
-    const locs = el('textarea', { name: 'locations', rows: 1, value: row.locations || '', placeholder: 'e.g. Altdorf, the Grey Lady inn, Reikwald crossroads' });
+    const locs = el('textarea', { name: 'locations', 'data-mention': true, rows: 1, value: row.locations || '', placeholder: 'e.g. Altdorf, the Grey Lady inn, Reikwald crossroads' });
     // places the day's shifts name that the box doesn't list yet: a tap adds one to the box, saved with Save day
     const sugg = el('div', { class: 'row loc-suggest' });
     let near = [];   // the places the party's trail passed this day, once the map has loaded
@@ -3387,8 +3387,8 @@
     }
     // The GM's editor folds to a summary of what's recorded (the shift that's now starts open), and each box saves as you
     // leave it, with Saved ✓ beside the summary: no Save button.
-    const act = el('textarea', { rows: opt.big ? 6 : 2, value: s.activity || '', placeholder: `What the party does this ${word()}`, 'aria-label': `What the party does this ${names[i]}`, 'data-tip': 'Players can see this' });
-    const gmn = el('textarea', { rows: opt.big ? 3 : 2, value: s.gm_notes || '', placeholder: 'GM-only notes 🔒', 'aria-label': `GM-only notes for ${names[i]}`, 'data-tip': 'Only GMs ever see these' });
+    const act = el('textarea', { 'data-mention': true, rows: opt.big ? 6 : 2, value: s.activity || '', placeholder: `What the party does this ${word()}`, 'aria-label': `What the party does this ${names[i]}`, 'data-tip': 'Players can see this' });
+    const gmn = el('textarea', { 'data-mention': true, rows: opt.big ? 3 : 2, value: s.gm_notes || '', placeholder: 'GM-only notes 🔒', 'aria-label': `GM-only notes for ${names[i]}`, 'data-tip': 'Only GMs ever see these' });
     // the visibility pill is itself the choice: Auto (what the light, moon, weather and terrain give) first, then each score
     const auto = E.visibility(c, region, sw, d, i, null);
     const ov = select([['', `👁 ${auto.score} ${auto.label} · auto`], ...E.VIS_LABELS.map((l, k) => [k, `👁 ${k} ${l}`])], s.visibility_override ?? '');
@@ -3458,7 +3458,7 @@
         (isGM() || Number(n.user_id) === S.user.id) ? tipped(btn('Delete', ev =>
           undoDelete(ev.currentTarget.closest('.enote'), `Deleted the note "${shortText(n.body)}"`, 'shift_note_delete', { id: n.id }), 'small danger note-del'), 'Delete this note') : null)));
     // the box stays closed behind + Note until it's wanted
-    const input = el('textarea', { rows: 3, placeholder: 'Your note', hidden: true, 'aria-label': `Notes for ${shiftNames()[i]}`, 'data-tip': 'Everyone in the campaign can read these' });
+    const input = el('textarea', { 'data-mention': true, rows: 3, placeholder: 'Your note', hidden: true, 'aria-label': `Notes for ${shiftNames()[i]}`, 'data-tip': 'Everyone in the campaign can read these' });
     const add = btn('+ Note', null, 'small', `Add your note to this ${word()}, signed with your character name`);
     add.addEventListener('click', busy(add, async () => {
       if (input.hidden) { input.hidden = false; add.textContent = 'Add note'; input.focus(); return; }
@@ -3601,7 +3601,7 @@
   /** The peek's + Note: a note at the end of the entry's notes, as At the Table's Encyclopedia add does, without leaving. */
   function peekNote(card, e) {
     if (card.querySelector('.peek-note')) return card.querySelector('.peek-note textarea').focus();
-    const text = el('textarea', { rows: 3, 'aria-label': `Note on ${e.name}`, placeholder: 'What you found out' });
+    const text = el('textarea', { 'data-mention': true, rows: 3, 'aria-label': `Note on ${e.name}`, placeholder: 'What you found out' });
     const gmOnly = el('input', { type: 'checkbox' });
     const save = btn('Save note', null, 'small primary');
     const form = el('div', { class: 'peek-note' }, text, el('div', { class: 'row spread' },
@@ -3655,7 +3655,7 @@
         (isGM() || Number(n.user_id) === S.user.id) ? tipped(btn('Delete', ev =>
           undoDelete(ev.currentTarget.closest('.enote'), `Deleted the note "${shortText(n.body)}"`, 'note_delete', { id: n.id }), 'small danger note-del'), 'Delete this note') : null))));
     // The note box stays folded behind its button until it's wanted, so a day of events isn't a stack of empty boxes
-    const noteIn = el('textarea', { rows: 2, placeholder: 'Add a note…', hidden: true, 'aria-label': `Note on ${e.title}` });
+    const noteIn = el('textarea', { 'data-mention': true, rows: 2, placeholder: 'Add a note…', hidden: true, 'aria-label': `Note on ${e.title}` });
     const addNote = btn('Add note', null, 'small', 'Add a comment to this event. Everyone who can see the event can read it');
     addNote.addEventListener('click', busy(addNote, async () => {
       if (noteIn.hidden) { noteIn.hidden = false; addNote.textContent = 'Save note'; noteIn.focus(); return; }
@@ -3736,7 +3736,7 @@
         field('How often', often, null, `Once: it pops up when the clock gets there. Every ${word()} until dismissed: it pops up again on every ${word()} after that, until you dismiss it or mark it done`),
         isGM() ? field('Who sees it', audience, null, 'Just me: only you. The GMs: every GM of this campaign. Everyone: the players too')
           : el('p', { class: 'muted small' }, 'Only you see your reminders.')),
-      field('Details', el('textarea', { name: 'body', rows: 3, value: x.body || '' })),
+      field('Details', el('textarea', { name: 'body', 'data-mention': true, rows: 3, value: x.body || '' })),
       el('div', { class: 'row' }, el('button', { class: 'primary small' }, x.id ? 'Save reminder' : 'Add reminder'), btn('Cancel', () => route(), 'small')));
     f.addEventListener('submit', async ev => {
       ev.preventDefault();
@@ -3903,7 +3903,7 @@
         startField, endField,
         secret ? el('span', { class: 'inline ev-secret' }, lockBox(secret, 'players won\'t see this event or its notes'), el('span', { class: 'lbl' }, 'GM only')) : null),
       tags.node,
-      field('Details', el('textarea', { name: 'body', rows: 4, value: e.body || '' })),
+      field('Details', el('textarea', { name: 'body', 'data-mention': true, rows: 4, value: e.body || '' })),
       pinIt ? el('label', { class: 'inline small', 'data-tip': `Put a pin for this event on ${opt.pinAt.map_name}, at the party's marker` }, pinIt, ` 📍 Pin it where the party is, on ${opt.pinAt.map_name}`) : null,
       el('div', { class: 'row' }, el('button', { class: 'primary small' }, e.id ? 'Save event' : 'Add event'), btn('Cancel', () => route(), 'small')));
     f.addEventListener('submit', async ev => {
@@ -6282,7 +6282,7 @@
         (cal().moons || []).some(E.isRedMoon) ? field('Direction from the Red Moon', redMoonSelect(r), null,
           'The Red Moon hangs over Glamour and its phases sweep round it as wedges, once a week, so lands in different directions from it see different phases on the same day. Pick the way this region lies from Glamour') : null),
       customWrap, builder, baselineWrap,
-      field('Description', el('textarea', { name: 'description', rows: 2, value: r.description || '' })),
+      field('Description', el('textarea', { name: 'description', 'data-mention': true, rows: 2, value: r.description || '' })),
       err,
       el('div', { class: 'kit-dialog-actions' }, save, el('button', { type: 'button', onclick: () => d.close() }, 'Cancel')));
     const d = el('dialog', { class: 'kit-dialog region-dialog', 'aria-label': title }, f);
@@ -6436,7 +6436,7 @@
         field('Lasts (days)', el('input', { type: 'number', min: 1, name: 'span', value: r.span || 1 }), null, 'For festivals that run over several days'),
         field('Color', el('input', { type: 'color', name: 'color', value: /^#[0-9a-f]{6}$/i.test(x.color) ? x.color : '#b8860b' }), null, 'The holiday\'s label color on the calendar'),
         lockField(el('input', { type: 'checkbox', name: 'is_secret', checked: !!x.is_secret }), 'players won\'t see this holiday on the calendar')),
-      field('Description', el('textarea', { name: 'description', rows: 2, value: x.description || '' })),
+      field('Description', el('textarea', { name: 'description', 'data-mention': true, rows: 2, value: x.description || '' })),
       el('div', { class: 'row' }, el('button', { class: 'primary small' }, 'Save holiday'), btn('Cancel', () => f.remove(), 'small')));
     sync();
     f.addEventListener('submit', async e => {
@@ -6626,7 +6626,7 @@
         el('h3', {}, `${k.icon} ${k.label}`, x.title ? el('span', { class: 'dt-title' }, ` · ${x.title}`) : null,
           going ? el('span', { class: 'nowtag', 'data-tip': 'The campaign clock is inside this one' }, 'NOW') : null),
         el('small', { class: 'muted' }, downtimeWhen(x))));
-    const notes = el('textarea', { rows: 3, value: x.notes || '', 'aria-label': 'Notes', placeholder: 'Notes for everyone',
+    const notes = el('textarea', { 'data-mention': true, rows: 3, value: x.notes || '', 'aria-label': 'Notes', placeholder: 'Notes for everyone',
       'data-tip': 'Everyone in the campaign can read and change these' });
 
     if (!isGM()) {
@@ -6681,7 +6681,7 @@
     };
     customIn.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); addCustom(); } });
     const title = el('input', { maxlength: 200, value: x.title || '', 'aria-label': 'Title', placeholder: 'Title (optional)' });
-    const gmn = el('textarea', { rows: 3, value: x.gm_notes || '', 'aria-label': 'GM notes', placeholder: 'GM-only notes 🔒', 'data-tip': 'Only GMs ever see these' });
+    const gmn = el('textarea', { 'data-mention': true, rows: 3, value: x.gm_notes || '', 'aria-label': 'GM notes', placeholder: 'GM-only notes 🔒', 'data-tip': 'Only GMs ever see these' });
     const save = btn('Save', null, 'small primary', 'Save this card\'s title, activities and notes');
     save.addEventListener('click', busy(save, async () => {
       const acts = [...offered.map(([n]) => n), ...custom].filter(n => picked.has(n)).map(n => {
@@ -7074,7 +7074,7 @@
     const typeField = field('Custom type', typeName, 'What kind of holding this is');
     const name = el('input', { maxlength: 200, value: h.name || '', required: true });
     const loc = el('input', { maxlength: 200, value: h.location || '' });
-    const desc = el('textarea', { rows: 5, value: h.description || '' });
+    const desc = el('textarea', { 'data-mention': true, rows: 5, value: h.description || '' });
     const amount = amountTicker(h.amount ?? 1);
     const tags = tagPicker(h.tags || [], 'holding', S.holdingTags || []);
     // One box per field across every type, so switching type and back keeps what was typed.
@@ -7962,7 +7962,7 @@
   function tableNote() {
     const entryIn = el('input', { list: 'tv-entry-names', placeholder: 'Entry name', 'aria-label': 'Entry', autocomplete: 'off' });
     const names = el('datalist', { id: 'tv-entry-names' }, S.encyclopedia.map(e => el('option', { value: e.name })));
-    const text = el('textarea', { rows: 3, 'aria-label': 'Note', placeholder: 'What you found out' });
+    const text = el('textarea', { 'data-mention': true, rows: 3, 'aria-label': 'Note', placeholder: 'What you found out' });
     const gmOnly = el('input', { type: 'checkbox' });
     const gmLabel = el('label', { class: 'small', 'data-tip': 'Goes in the entry\'s GM notes instead, which players never see' }, gmOnly, ' GM only');
     const save = btn('Save note', null, 'primary small');
@@ -8329,6 +8329,8 @@
   tabCtx.assistantButton = (...a) => (assistant ? assistant.assistantButton(...a) : null);
   ({ encLinker, linked, linkedNote, revealButtons, mentionRow, questRow, encMentions, offerNouns, sourceLabel, scanOneBtn, entryBlank, deleteEntryBtn, entryMenu, viewEncyclopedia, sourcesNaming, saveFile } = EncyclopediaTab.make(tabCtx));
   tabCtx.revealButtons = revealButtons;
+  // @ in the plain boxes marked data-mention (shift and event notes, details, descriptions): the Encyclopedia's names
+  if (typeof RichText !== 'undefined') RichText.plainMentions(() => (S.camp && Array.isArray(S.encyclopedia) ? encMentions() : null));
   ({ viewSessions } = SessionsTab.make(tabCtx));
   ({ viewGenerators } = GeneratorsTab.make(tabCtx));
   ({ viewClocks, tableClocks, panelClocks } = ClocksTab.make(tabCtx));

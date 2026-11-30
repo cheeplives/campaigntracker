@@ -183,7 +183,7 @@ const Sheets = (() => {
       return i;
     }
     if (f.type === 'longtext') {
-      const t = el('textarea', { rows: 4, maxlength: L.LIMITS.longtext, 'aria-label': label, disabled: off });
+      const t = el('textarea', { 'data-mention': true, rows: 4, maxlength: L.LIMITS.longtext, 'aria-label': label, disabled: off });
       t.value = value ?? '';
       typed(t, () => (t.value === '' ? null : t.value));
       return t;
