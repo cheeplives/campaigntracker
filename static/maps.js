@@ -759,7 +759,7 @@ const MapsTab = (() => {
       let kind = old?.kind || (gm ? 'entry' : 'note'), entry = old?.entry ? { id: old.entry.id, name: old.entry.name } : placing, event = old?.event ? { id: old.event.id, title: old.event.title } : null;
       let events = null, working = false;
       const label = el('input', { maxlength: 150, autocomplete: 'off', value: old?.kind === 'note' ? old.label : '' });
-      const noteIn = el('textarea', { rows: 2, maxlength: 1000, placeholder: 'A short note, if you like' }, old?.kind === 'note' ? old.note || '' : '');
+      const noteIn = el('textarea', { 'data-mention': true, rows: 2, maxlength: 1000, placeholder: 'A short note, if you like' }, old?.kind === 'note' ? old.note || '' : '');
       const qEntry = el('input', { autocomplete: 'off', value: entry?.name || '', placeholder: 'Search by name, or type a new one' });
       const qEvent = el('input', { autocomplete: 'off', value: event?.title || '', placeholder: 'Search by title, or type a new one' });
       const secret = el('input', { type: 'checkbox', checked: !!old?.is_secret });

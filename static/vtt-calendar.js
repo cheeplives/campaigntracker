@@ -35,6 +35,9 @@
     // the leap rule: Chronicle's every / skip / unskip
     const L = c.leap || {}, every = Number(L.every) || 0, extra = months.filter(x => Number(x.m.leapDays) > 0);
     let leapYear = { rule: 'none' };
+    for (const x of months) if (Number(x.m.leapDays) > 0 && Array.isArray(x.m.leapRule) && x.m.leapRule.length) lost.push(`${x.m.name} follows a leap rule of its own, which Seasons & Stars can't hold; it gets the calendar's one rule there.`);
+    if (c.weekReset) lost.push('Every month starts on the first weekday here; in Seasons & Stars the week carries on from month to month.');
+    if ((c.cycles || []).length) lost.push('The cycles of years are left out.');
     if (every > 0 && extra.length) {
       const ord = extra.filter(x => !x.m.intercalary);
       const rule = every === 4 && Number(L.skip) === 100 && Number(L.unskip) === 400 ? { rule: 'gregorian' } : { rule: 'custom', interval: every, offset: 0 };
