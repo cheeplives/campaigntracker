@@ -2299,6 +2299,10 @@
   }
   const viewState = {};
   function vs() { return viewState[S.camp.id] || (viewState[S.camp.id] = { mode: settings().time_unit === 'day' ? 'week' : 'month', anchor: today() }); }
+  // the month view's layout, a grid of weeks or a list of days, remembered in this browser
+  const MONTH_LAYOUT_KEY = 'chronicle:month-layout';
+  function monthLayout() { try { return localStorage.getItem(MONTH_LAYOUT_KEY) === 'list' ? 'list' : 'grid'; } catch { return vs().layout || 'grid'; } }
+  function setMonthLayout(v) { vs().layout = v; try { v === 'list' ? localStorage.setItem(MONTH_LAYOUT_KEY, 'list') : localStorage.removeItem(MONTH_LAYOUT_KEY); } catch { /* private mode: just this page */ } }
 
   async function viewCalendar() {
     const c = cal(), st = vs();
@@ -2356,6 +2360,14 @@
       route();
     };
     const jump = datePicker(anchor);
+    const layout = monthLayout();
+    let shown = null; // the month's days once they have loaded, for the picture
+    const pngBtn = st.mode === 'month' ? btn('Save as PNG', null, 'small cal-png',
+      'Save a picture of this month to hand to players or post in a chat. It holds only what every player may see: no secret events or holidays, no hidden moons, no notes, and no weather they haven\'t reached') : null;
+    if (pngBtn) pngBtn.addEventListener('click', busy(pngBtn, async () => {
+      if (!shown) return;
+      try { await monthPng(from, to, shown, title, seasonLine ? seasonLine.textContent : ''); } catch (x) { toast(x.message, true); }
+    }));
     const toolbar = el('div', { class: 'calbar' },
       btn('◀', () => step(-1), 'small', `Previous ${st.mode}`), el('h2', { 'data-tip': titleTip }, title), btn('▶', () => step(1), 'small', `Next ${st.mode}`),
       btn('Today', () => { st.anchor = today(); route(); }, 'small', 'Jump back to the current day'),
@@ -2363,7 +2375,11 @@
         btn('Month', () => { st.mode = 'month'; route(); }, st.mode === 'month' ? 'small on' : 'small', 'A month grid with weather, moon phases and events'),
         btn('Week', () => { st.mode = 'week'; route(); }, st.mode === 'week' ? 'small on' : 'small', hourMode() ? 'One row per day showing the hours with an activity, their visibility and activity' : 'One row per day showing every shift, its visibility and activity'),
         btn('Year', () => { st.mode = 'year'; route(); }, st.mode === 'year' ? 'small on' : 'small', 'Every month of the year on one page. Click a month\'s name to open it, or a day to open the day'))),
+      st.mode === 'month' ? pressedSeg(el('span', { class: 'seg cal-layout', role: 'group', 'aria-label': 'Month layout' },
+        btn('Grid', () => { setMonthLayout('grid'); route(); }, layout === 'grid' ? 'small on' : 'small', 'The month as a grid of weeks'),
+        btn('List', () => { setMonthLayout('list'); route(); }, layout === 'list' ? 'small on' : 'small', 'The month as a list, a line per day with everything on it written out. Good on a narrow screen and on paper'))) : null,
       el('span', { class: 'jump' }, jump, btn('Go', () => { st.anchor = jump.getAbs(); route(); }, 'small', 'Show the date picked on the left')),
+      pngBtn,
       btn('Print', printCalendar, 'small cal-print', 'Print what is showing, or save it as a PDF: the month, week or year on its own, without the tabs and buttons'));
 
     // each cycle's name for the year shown, like "Zodiac: Rat"
@@ -2373,7 +2389,8 @@
     body.append(el('p', { class: 'muted' }, 'Loading…'));
     const data = await fetchRange(from, to);
     const missing = []; for (let d = from; d <= to; d++) if (!data.days.get(d)?.weather) missing.push(d);
-    const content = st.mode === 'month' ? monthGrid(from, to, data) : st.mode === 'year' ? yearGrid(from, data) : weekList(from, to, data);
+    shown = data;
+    const content = st.mode === 'month' ? (layout === 'list' ? monthList(from, to, data) : monthGrid(from, to, data)) : st.mode === 'year' ? yearGrid(from, data) : weekList(from, to, data);
     body.replaceChildren(content);
     if (isGM() && missing.length && st.mode !== 'year') { // a whole year is too much to forecast with one click
       const g = btn(`Generate weather for ${missing.length} day(s) here`, null, 'small', 'Roll weather now for the days shown that have none yet, using each day\'s region');
@@ -2407,7 +2424,7 @@
       for (const [t, label, icon] of [[0, 'New', '🌑'], [0.25, 'First quarter', '🌓'], [0.5, 'Full', '🌕'], [0.75, 'Last quarter', '🌗']]) {
         const x = dist(m.phase, t);
         // the Red Moon goes by its own phase names (Black, Empty Half, Full, Full Half) and is drawn red and black
-        if (x < 0.06 && x <= dist(before[i].phase, t) && x < dist(after[i].phase, t)) out.push(m.redMoon ? { ...m, glyph: moonGlyph(m) } : { name: m.name, label, icon, glyph: m.shadow ? moonGlyph(m) : null });
+        if (x < 0.06 && x <= dist(before[i].phase, t) && x < dist(after[i].phase, t)) out.push(m.redMoon ? { ...m, glyph: moonGlyph(m), at: t } : { name: m.name, label, icon, glyph: m.shadow ? moonGlyph(m) : null, at: t, hidden: m.hidden, color: m.color });
       }
     });
     return out;
@@ -2473,6 +2490,106 @@
     return el('div', {},
       el('div', { class: 'grid-head', style: { gridTemplateColumns: `repeat(${wl}, minmax(0,1fr))` } }, c.weekdays.map(n => el('div', { 'data-tip': n }, n.slice(0, 3)))),
       el('div', { class: 'grid', style: { gridTemplateColumns: `repeat(${wl}, minmax(0,1fr))` } }, cells));
+  }
+
+  /** The month as a list: a line per day, with its holidays, events, reminders and first note written out, and its
+   * weather and moons at the side. A day with nothing on is one thin line. */
+  function monthList(from, to, data) {
+    const c = cal(), rows = [];
+    for (let d = from; d <= to; d++) {
+      const p = E.fromAbs(c, d), row = data.days.get(d), w = row?.weather, def = w ? E.WEATHER[w.type] : null, wd = E.weekday(c, d);
+      const evs = dayEvents(data, d), hol = E.holidaysOn(c, S.holidays, d), rems = dayReminders(d), np = data.notes.get(d);
+      const cls = ['mlrow', ...seasonTint(d)];
+      if (d === today()) cls.push('today');
+      if (d < today()) cls.push('past');
+      if (p.intercalary) cls.push('festival');
+      rows.push(el('a', { class: cls.join(' '), href: `#/c/${S.camp.id}/day/${d}`, role: 'listitem' },
+        el('div', { class: 'ml-date' }, el('span', { class: 'ml-num' }, p.day), el('span', { class: 'ml-wd' }, wd === null || wd === undefined ? c.months[p.month].name : c.weekdays[wd]),
+          c.dayOfYear ? el('span', { class: 'dc-doy', 'data-tip': `Day ${p.doy + 1} of the year` }, p.doy + 1) : null),
+        el('div', { class: 'ml-main' },
+          hol.map(x => el('div', { class: 'chip', style: { background: x.color }, 'data-tip': x.description || `Holiday: ${x.name}` }, x.name)),
+          evs.map(evLine),
+          rems.map(x => el('div', { class: 'evline reminder', 'data-tip': reminderTip([x]) }, '🔔 ', x.title)),
+          np ? el('div', { class: 'ml-notes', 'data-tip': notesTip(np) }, notePreview(np.items[0], 'wr-note'),
+            np.count > 1 ? el('span', { class: 'muted small' }, ` +${np.count - 1} more note${np.count > 2 ? 's' : ''}`) : null) : null),
+        el('div', { class: 'ml-side' },
+          def ? el('span', { class: 'ml-wx', 'data-tip': E.weatherLabel(w, tempShow()) + wxTip(w) }, def.icon, ' ', E.weatherLabel(w, tempShow())) : null,
+          sunMarks(d).map(x => el('span', { 'data-tip': x.label }, '☀ ', x.label)),
+          keyMoonPhases(d).map(m => el('span', { 'data-tip': `${m.name}: ${m.label} moon` }, m.glyph || m.icon, ` ${m.name}`)))));
+    }
+    return el('div', { class: 'monthlist', role: 'list' }, rows);
+  }
+
+  /**
+   * Save the month showing as a PNG, drawn on a canvas in the page's own colours and type. The picture is one to hand
+   * round, so it holds only what every player may see: no secret events or holidays, no hidden moons, no notes, and
+   * weather only for the days the clock has reached (or all of it, where players see future weather).
+   */
+  async function monthPng(from, to, data, title, sub) {
+    const c = cal(), wl = E.weekLength(c), p0 = E.fromAbs(c, from);
+    const free = c.months[p0.month].intercalary || !c.weekdays.length;
+    const cols = free ? Math.max(1, Math.min(wl || 7, to - from + 1)) : wl, lead = free ? 0 : (E.weekday(c, from) || 0);
+    const rowsN = Math.ceil((lead + to - from + 1) / cols);
+    const css = getComputedStyle(document.body), ink = k => css.getPropertyValue(k).trim();
+    const col = { bg: ink('--bg'), panel: ink('--panel'), line: ink('--line'), text: ink('--text'), dim: ink('--dim'), accent: ink('--accent') };
+    const disp = ink('--disp') || 'serif', body = ink('--body') || 'sans-serif';
+    try { await document.fonts.ready; } catch { /* the browser's own fonts will do */ }
+    const PAD = 24, GAP = 6, W = Math.max(720, Math.min(1400, cols * 170 + PAD * 2)), CW = (W - PAD * 2 - GAP * (cols - 1)) / cols, CH = 112;
+    const HEAD = sub ? 86 : 64, WD = free ? 0 : 26, FOOT = 30, H = HEAD + WD + rowsN * (CH + GAP) + FOOT;
+    const canvas = document.createElement('canvas');
+    canvas.width = W * 2; canvas.height = H * 2;
+    const g = canvas.getContext('2d');
+    g.scale(2, 2);
+    g.fillStyle = col.panel; g.fillRect(0, 0, W, H);
+    g.textBaseline = 'alphabetic';
+    // text cut to a width, with an ellipsis
+    const fit = (t, w) => { t = String(t); if (g.measureText(t).width <= w) return t; while (t.length > 1 && g.measureText(`${t}…`).width > w) t = t.slice(0, -1); return `${t.trimEnd()}…`; };
+    g.fillStyle = col.text; g.font = `600 30px ${disp}`; g.fillText(fit(title, W - PAD * 2), PAD, 44);
+    if (sub) { g.fillStyle = col.dim; g.font = `14px ${body}`; g.fillText(fit(sub, W - PAD * 2), PAD, 68); }
+    if (!free) { g.fillStyle = col.dim; g.font = `700 13px ${body}`; c.weekdays.forEach((n, i) => g.fillText(fit(n, CW - 4), PAD + i * (CW + GAP) + 2, HEAD + 16)); }
+    const seeWx = d => d <= today() || !!settings().players_see_future_weather;
+    for (let d = from; d <= to; d++) {
+      const k = lead + d - from, x = PAD + (k % cols) * (CW + GAP), y = HEAD + WD + Math.floor(k / cols) * (CH + GAP), p = E.fromAbs(c, d);
+      const evs = dayEvents(data, d).filter(e => !Number(e.is_secret)), hol = E.holidaysOn(c, S.holidays, d).filter(h => !Number(h.is_secret));
+      const w = seeWx(d) ? data.days.get(d)?.weather : null;
+      g.fillStyle = col.bg; g.fillRect(x, y, CW, CH);
+      g.fillStyle = d === today() || evs.length || hol.length ? col.accent : col.line; g.fillRect(x, y, CW, d === today() ? 4 : 3);
+      if (d === today()) { g.strokeStyle = col.accent; g.lineWidth = 1; g.strokeRect(x + 0.5, y + 0.5, CW - 1, CH - 1); }
+      g.fillStyle = col.text; g.font = `700 16px ${body}`;
+      const num = p.intercalary && E.monthLength(c, p.year, p.month) === 1 ? fit(c.months[p.month].name, CW - 12) : String(p.day);
+      g.fillText(num, x + 7, y + 23);
+      // the moons reaching a main phase today, drawn as small discs from the right
+      let mx = x + CW - 14;
+      for (const m of keyMoonPhases(d).filter(m => !m.hidden)) {
+        const lit = m.color || col.text, at = m.at ?? m.phase ?? 0;
+        g.beginPath(); g.arc(mx, y + 17, 6, 0, Math.PI * 2); g.fillStyle = col.bg; g.fill(); g.strokeStyle = col.dim; g.lineWidth = 1; g.stroke();
+        if (at >= 0.4 && at <= 0.6) { g.beginPath(); g.arc(mx, y + 17, 6, 0, Math.PI * 2); g.fillStyle = lit; g.fill(); g.stroke(); }
+        else if (at > 0.1 && at < 0.9) { g.beginPath(); g.arc(mx, y + 17, 6, -Math.PI / 2, Math.PI / 2, at > 0.5); g.closePath(); g.fillStyle = lit; g.fill(); g.beginPath(); g.arc(mx, y + 17, 6, 0, Math.PI * 2); g.stroke(); }
+        mx -= 16;
+      }
+      let ty = y + 42;
+      if (w && E.WEATHER[w.type]) { g.fillStyle = col.dim; g.font = `12px ${body}`; g.fillText(fit(E.weatherLabel(w, tempShow()), CW - 14), x + 7, ty); ty += 17; }
+      const room = () => ty <= y + CH - 8;
+      for (const h of hol) {
+        if (!room()) break;
+        g.font = `700 12px ${body}`;
+        const label = fit(h.name, CW - 22), tw = g.measureText(label).width + 10;
+        g.fillStyle = /^#[0-9a-f]{6}$/i.test(h.color || '') ? h.color : col.accent; g.fillRect(x + 6, ty - 12, tw, 16);
+        g.fillStyle = '#fff'; g.fillText(label, x + 11, ty); ty += 19;
+      }
+      let left = evs.length;
+      for (const e of evs) {
+        if (ty > y + CH - (left > 1 ? 22 : 8)) break;
+        g.font = `12px ${body}`; g.fillStyle = col.text; g.fillText(fit(`• ${e.title}`, CW - 14), x + 7, ty); ty += 16; left--;
+      }
+      if (left > 0 && room()) { g.font = `12px ${body}`; g.fillStyle = col.dim; g.fillText(`+${left} more`, x + 7, ty); }
+    }
+    g.fillStyle = col.dim; g.font = `12px ${body}`; g.fillText(fit(S.camp.name, W - PAD * 2), PAD, H - 12);
+    const blob = await new Promise(ok => canvas.toBlob(ok, 'image/png'));
+    if (!blob) throw new Error('Could not make the picture');
+    const a = el('a', { href: URL.createObjectURL(blob), download: `${`${S.camp.name} ${title}`.replace(/[\\/:*?"<>|]+/g, '').trim() || 'Calendar'}.png` });
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }
 
   /** A small day for the year view: its number, marked when something is on, with the details in its tooltip. */

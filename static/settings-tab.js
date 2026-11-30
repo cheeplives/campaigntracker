@@ -13,9 +13,14 @@
     const SEASON_LABELS = { spring: 'Spring', summer: 'Summer', autumn: 'Autumn', winter: 'Winter', none: 'None (no climate change)' };
     const seasonChip = s => el('span', { class: `season s-${s.type || 'none'}` }, s.name || '—');
     /** Editable list of seasons (name, climate type, start month & day, and sunrise and sunset on that day) with a live
-     * month-by-month preview. */
-    function seasonEditor(c) {
+     * month-by-month preview. With opts.drift (the Settings tab) the seasons can go by length in place of dates: each
+     * then has a number of days, and they follow one another from a first day whatever the year's length. */
+    function seasonEditor(c, opts = {}) {
       const rows = el('div', { class: 'seasonrows' });
+      const mode = opts.drift ? select([['', 'Start on the same date every year'], ['length', 'Last a set number of days, and drift across the years']],
+        c.seasonMode === 'length' ? 'length' : '', { name: 'season_mode', 'aria-label': 'How seasons are set' }) : null;
+      const startIn = opts.drift ? el('input', { type: 'number', step: 1, name: 'season_start', value: Number(c.seasonStart) || 0, class: 'w-num', 'aria-label': 'First day of the first season' }) : null;
+      const byLength = () => !!mode && mode.value === 'length';
       const preview = el('div', { class: 'seasonmap' });
       const monthOpts = c.months.map((m, i) => [i, `${i + 1}. ${m.name}`]);
       const read = () => [...rows.children].map(r => ({
@@ -23,13 +28,22 @@
         type: r.querySelector('[data-k=type]').value,
         month: Number(r.querySelector('[data-k=month]').value),
         day: Math.max(1, Number(r.querySelector('[data-k=day]').value) || 1),
+        ...(Number(r.querySelector('[data-k=length]').value) > 0 ? { length: Number(r.querySelector('[data-k=length]').value) } : {}),
         ...sunPair(r.querySelector('[data-k=sunrise]').value, r.querySelector('[data-k=sunset]').value),
       }));
       const redraw = () => {
-        const test = { ...c, seasons: read().filter(s => s.name) };
+        const test = { ...c, seasons: read().filter(s => s.name), seasonMode: byLength() ? 'length' : undefined, seasonStart: startIn ? Math.trunc(Number(startIn.value)) || 0 : 0 };
+        // drifting seasons differ from year to year, so the table shows the year the campaign is in
+        const drift = E.seasonsDrift(test), year = drift ? E.fromAbs(c, today()).year : test.epochYear;
+        wrap.classList.toggle('by-length', byLength());
+        if (driftNote) {
+          const round = drift ? E.seasonRound(test) : 0, yl = drift ? E.calendarStats(E.prep(test)).avgYear : 0, gap = Math.round((yl - round) * 1000) / 1000;
+          driftNote.textContent = !byLength() ? '' : !drift ? 'Give every season a length in days.'
+            : `One round of seasons is ${Math.round(round * 1000) / 1000} days and the year averages ${Math.round(yl * 1000) / 1000}. ${gap ? `The seasons come ${Math.abs(gap)} day${Math.abs(gap) === 1 ? '' : 's'} ${gap > 0 ? 'earlier' : 'later'} each year.` : 'They keep their dates.'} The table shows the year ${E.yearLabel(test, year)}.`;
+        }
         let map;
-        try { E.prep(test); map = E.monthSeasons(test); } catch { return; }
-        const sunOn = month => { const t = E.sunTimes(test, E.toAbs(test, test.epochYear, month, 1)); return t && `☀ ${E.fmtClock(t.sunrise)}–${E.fmtClock(t.sunset)}`; };
+        try { E.prep(test); map = E.monthSeasons(test, year); } catch { return; }
+        const sunOn = month => { const t = E.sunTimes(test, E.toAbs(test, year, month, 1)); return t && `☀ ${E.fmtClock(t.sunrise)}–${E.fmtClock(t.sunset)}`; };
         preview.replaceChildren(el('table', { class: 'tbl' }, el('tbody', {}, map.map(({ month, seasons }) =>
           el('tr', {}, el('td', {}, c.months[month].name), el('td', {}, test.seasons.length
             ? seasons.map(x => el('span', { class: 'seasonseg' }, seasonChip(x), seasons.length > 1 ? ` ${x.from}–${x.to}` : ''))
@@ -46,14 +60,22 @@
         const row = el('div', { class: 'row seasonrow' },
           el('input', { value: s.name || '', placeholder: 'Season name', 'data-k': 'name', 'aria-label': 'Season name', class: 'grow' }),
           select(Object.entries(SEASON_LABELS), s.type || 'none', { 'data-k': 'type', 'aria-label': 'Climate', 'data-tip': 'Which season\'s weather odds regions use while this season lasts' }),
-          month, day,
+          el('span', { class: 'season-date row' }, month, day),
+          el('span', { class: 'season-len' }, el('input', { type: 'number', min: 0, step: 'any', value: s.length || '', placeholder: 'Days', class: 'w-num', 'data-k': 'length', 'aria-label': 'Length in days',
+            'data-tip': 'How many days this season lasts. A fraction such as 91.31 is fine' })),
           el('span', { class: 'sunpair' }, '☀', clock('sunrise', 'Sunrise', 'Sunrise on this season\'s first day, like 06:30. Leave both blank to skip'), '–',
             clock('sunset', 'Sunset', 'Sunset on this season\'s first day, like 18:15. Days in between blend towards the next season\'s times')),
           btn('✕', () => { row.remove(); redraw(); }, 'small link', 'Remove this season'));
         rows.append(row);
       };
       (c.seasons || []).forEach(s => addRow(s));
-      const wrap = el('div', { class: 'seasoned' }, el('small', { class: 'muted' }, 'Name · climate · first month and day · sunrise–sunset that day'), rows,
+      const driftNote = opts.drift ? el('small', { class: 'muted season-drift-note' }) : null;
+      const wrap = el('div', { class: 'seasoned' },
+        opts.drift ? el('div', { class: 'row season-mode' }, field('Seasons', mode, null, 'By date, each season starts on the same day every year. By length, each lasts a set number of days and the next follows it, so when a round of seasons is not exactly a year long they drift, as on a world whose year and seasons don\'t match'),
+          el('span', { class: 'season-len' }, field('First season begins on absolute day', startIn, null, `The day the first season in the list begins a round. Today is absolute day ${today()}`))) : null,
+        driftNote,
+        el('small', { class: 'muted season-date' }, 'Name · climate · first month and day · sunrise–sunset that day'),
+        el('small', { class: 'muted season-len' }, 'Name · climate · length in days · sunrise–sunset on its first day'), rows,
         el('div', { class: 'row' }, btn('+ Add season', () => { addRow(); redraw(); rows.lastChild.querySelector('input').focus(); }, 'small', 'Add another season, such as a monsoon or a festival winter'),
           el('small', { class: 'muted' }, 'Each season runs from its start day until the next one begins, wrapping into the next year. The climate decides which weather table regions use. Sunrise and sunset are optional: set them and every day shows its times, blended from one season to the next, and natural light at dawn and dusk follows them.')),
         el('details', { open: true }, el('summary', {}, 'Seasons by month'), preview));
@@ -63,6 +85,7 @@
       wrap.getSeasons = () => {
         const list = read();
         if (list.some(s => !s.name)) throw new Error('Every season needs a name');
+        if (byLength() && list.some(s => !(s.length > 0))) throw new Error('Every season needs a length in days, or set the seasons to start on a date');
         const H = Number(c.hoursPerDay) || 24;
         for (const s of list) {
           if (s.sunrise === undefined) continue;
@@ -410,7 +433,7 @@
       });
 
       const L = c.leap || {};
-      const seasons = seasonEditor(c);
+      const seasons = seasonEditor(c, { drift: true });
       // what the leap fields add up to, from this year on, so the rule can be checked before saving
       const leapNote = el('small', { class: 'muted leap-note' });
       const statsNote = el('small', { class: 'muted cal-stats' });

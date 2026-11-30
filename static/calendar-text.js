@@ -82,6 +82,7 @@
     const every = Number(v.leap_every);
     c.leap = every > 0 ? { every, skip: Number(v.leap_skip) || 0, unskip: Number(v.leap_unskip) || 0 } : null;
     c.hemisphere = v.cal_hemisphere; c.seasons = seasons;
+    if (v.season_mode === 'length') { c.seasonMode = 'length'; c.seasonStart = Math.trunc(Number(v.season_start)) || 0; } else { delete c.seasonMode; delete c.seasonStart; }
     // both are off unless ticked, and a calendar without them keeps no key for either
     if (v.week_reset && c.weekdays.length) c.weekReset = true; else delete c.weekReset;
     if (v.no_year_zero) c.noYearZero = true; else delete c.noYearZero;

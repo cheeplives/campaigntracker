@@ -86,6 +86,7 @@
 
     // seasons: each runs to the day before the next one starts
     const y0 = c.epochYear, starts = (c.seasons || []).length ? E.seasonStarts(c, y0) : [];
+    if (E.seasonsDrift(c)) lost.push('The seasons drift from year to year here; Seasons & Stars gets the dates they have in the calendar\'s first year.');
     const ordinary = (d, step) => { for (let k = 0; k < 400; k++, d += step) { const x = ssDate(d); if (x) return x; } return null; };
     const seasons = starts.map((s, i) => {
       const from = E.yearStart(c, y0) + s.doy, next = starts[(i + 1) % starts.length];
