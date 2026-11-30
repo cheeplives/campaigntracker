@@ -73,6 +73,7 @@
     const moons = [];
     for (const m of c.moons || []) {
       if (E.isRedMoon(m)) { lost.push(`${m.name} follows the weekday and the region, which Seasons & Stars can't do.`); continue; }
+      if (E.moonPattern(m)) lost.push(`${m.name} follows a pattern of its own here; in Seasons & Stars it waxes and wanes over ${m.cycle} days.`);
       if (m.erratic) lost.push(`${m.name} wanders in GM's Almanac; in Seasons & Stars it keeps a steady ${m.cycle}-day cycle.`);
       const cycle = Number(m.cycle) || 28;
       let first = null;
@@ -102,7 +103,7 @@
       const r = h.rule || {}, m = Number(r.month), every = Math.max(1, Math.trunc(Number(r.every_years)) || 1);
       // a holiday on a festival month is that festival, which Seasons & Stars shows by name already
       if ((r.type === 'fixed' || r.type === 'nth_weekday') && c.months[m]?.intercalary) { festival.add(h.name); continue; }
-      if ((r.type !== 'fixed' && r.type !== 'nth_weekday') || !ssMonth.has(m) || has(r.times) && Number(r.times) > 0) { other.add(h.name); continue; }
+      if ((r.type !== 'fixed' && r.type !== 'nth_weekday') || !ssMonth.has(m) || has(r.times) && Number(r.times) > 0 || has(r.cycle)) { other.add(h.name); continue; }
       const anchor = has(r.from_year) ? Number(r.from_year) : y0;
       let recurrence;
       if (r.type === 'fixed') recurrence = every > 1 ? { type: 'interval', intervalYears: every, anchorYear: anchor, month: ssMonth.get(m), day: Number(r.day) || 1 }

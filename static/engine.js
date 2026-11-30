@@ -135,6 +135,18 @@
     if (m === 'hours') return (Math.floor(4 * slot / slotsPerDay(cal)) + 3) % 4;
     return slot;
   }
+  /**
+   * The part of the day a slot covers, as [from, to] in the calendar's hours from midnight. Dawn starts a quarter of
+   * the way into the day; Overnight is the quarter before it. Day and Night are the halves from then, so Night runs
+   * past midnight (to is more than a day's hours).
+   */
+  function slotSpan(cal, slot) {
+    const H = Number(cal.hoursPerDay) || 24, m = timeMode(cal);
+    if (m === 'shifts2') return slot ? [3 * H / 4, 5 * H / 4] : [H / 4, 3 * H / 4];
+    if (m === 'hours') { const n = slotsPerDay(cal); return [slot * H / n, (slot + 1) * H / n]; }
+    const from = mod(Number(slot) + 1, 4) * H / 4;
+    return [from, from + H / 4];
+  }
   /** A day's weather by quarter (from shiftWeather, or the server's partial copy) as weather by slot. */
   function slotsFromQuarters(cal, quarters) {
     return Array.from({ length: slotsPerDay(cal) }, (_, i) => (quarters && quarters[slotQuarter(cal, i)]) || null);
@@ -528,6 +540,24 @@
   const RED_MOON_CLAYDAY = 2;
   /** Whether a moon is Glorantha's Red Moon: marked so, or (in campaigns made before it was) the preset's weekly Red Moon. */
   const isRedMoon = moon => moon.kind === 'red_moon' || (moon.kind === undefined && moon.name === 'Red Moon' && Number(moon.cycle) === 7);
+  /** How far round its cycle a moon is at noon on day d (0 new, 0.5 full), before any steps or pattern. */
+  function moonTurn(moon, d) {
+    let ph = (d + 0.5 - Number(moon.ref || 0)) / (Number(moon.cycle) || 28);
+    if (moon.erratic) ph += 0.18 * Math.sin(d / 7.3) + 0.11 * Math.sin(d / 3.1 + 1.7);
+    return mod(ph, 1);
+  }
+  const MOON_STEPS_MIN = 4, MOON_STEPS_MAX = 40;
+  /** How many phases a moon steps through in a cycle (moon.phases, kept within 4 to 40), or 0 for a smooth moon. */
+  function moonSteps(moon) {
+    const n = Math.round(Number(moon.phases));
+    return Number.isFinite(n) && n !== 0 && moon.phases !== null && moon.phases !== '' && moon.phases !== undefined ? clamp(n, MOON_STEPS_MIN, MOON_STEPS_MAX) : 0;
+  }
+  /** A moon's hand-written phases (moon.pattern: each 0 new to 7 waning crescent), or null when it has none. */
+  function moonPattern(moon) {
+    if (!Array.isArray(moon.pattern)) return null;
+    const p = moon.pattern.filter(x => x !== '' && x !== null && Number.isInteger(Number(x)) && Number(x) >= 0 && Number(x) <= 7).map(Number);
+    return p.length ? p : null;
+  }
   /** A moon on day d. cal and region are needed for the Red Moon, whose phase follows the weekday and the region. */
   function moonPhase(moon, d, cal, region) {
     if (cal && isRedMoon(moon)) {
@@ -542,15 +572,16 @@
       const illum = Math.round((1 - Math.cos(2 * Math.PI * ph)) / 2 * 1e9) / 1e9;
       return { name: moon.name, phase: ph, illum, label, icon: MOON_PHASES[mod(Math.round(ph * 8), 8)][1], color: moon.color, shadow: moon.shadow, hidden: !!moon.hidden, redMoon: true };
     }
-    const cycle = Number(moon.cycle) || 28;
-    const t = d + 0.5 - Number(moon.ref || 0);
-    let ph = t / cycle;
-    if (moon.erratic) ph += 0.18 * Math.sin(d / 7.3) + 0.11 * Math.sin(d / 3.1 + 1.7);
-    ph = mod(ph, 1);
+    let ph = moonTurn(moon, d);
+    const pattern = moonPattern(moon), steps = pattern ? 0 : moonSteps(moon);
+    // a pattern holds each of its phases for an equal share of the cycle; steps round the phase to so many a cycle
+    if (pattern) ph = pattern[Math.min(pattern.length - 1, Math.floor(ph * pattern.length))] / 8;
+    else if (steps) ph = mod(Math.round(ph * steps) / steps, 1);
     // rounded, since Math.cos may differ in the last bit between engines (Firefox and V8 do on Eberron's moons)
     const illum = Math.round((1 - Math.cos(2 * Math.PI * ph)) / 2 * 1e9) / 1e9;
     const idx = mod(Math.round(ph * 8), 8);
-    return { name: moon.name, phase: ph, illum, label: MOON_PHASES[idx][0], icon: MOON_PHASES[idx][1], color: moon.color, shadow: moon.shadow, hidden: !!moon.hidden };
+    return { name: moon.name, phase: ph, illum, label: MOON_PHASES[idx][0], icon: MOON_PHASES[idx][1], color: moon.color, shadow: moon.shadow, hidden: !!moon.hidden,
+      ...(steps ? { steps } : {}), ...(pattern ? { pattern: true } : {}) };
   }
   /** Every moon on day d, in the calendar's order, for working out moonlight. */
   function allMoons(cal, d, region) { return (cal.moons || []).map(m => moonPhase(m, d, cal, region)); }
@@ -571,7 +602,9 @@
   }
   /** Circular distance from a moon's noon phase on day d to a target phase (0..1). */
   function phaseGap(moon, d, target, cal) {
-    const g = mod(moonPhase(moon, d, cal).phase - target, 1);
+    // a stepped moon is judged by where it really is, so the steps don't move the day
+    const ph = cal && isRedMoon(moon) ? moonPhase(moon, d, cal).phase : moonTurn(moon, d);
+    const g = mod(ph - target, 1);
     return Math.min(g, 1 - g);
   }
   /**
@@ -579,6 +612,11 @@
    * noon phase is nearest the exact phase, once per cycle. An erratic moon can't wobble a near miss into a hit.
    */
   function moonPhaseDay(moon, d, phase, cal) {
+    if (moonPattern(moon) && !(cal && isRedMoon(moon))) {
+      // a pattern has no nearest day: the phase begins on the first day of each run of it
+      const want = mod(Math.trunc(Number(phase)) || 0, 8) / 8;
+      return moonPhase(moon, d, cal).phase === want && moonPhase(moon, d - 1, cal).phase !== want;
+    }
     const target = mod(Number(phase) || 0, 8) / 8, g = phaseGap(moon, d, target, cal);
     return g <= Math.max(1 / 16, 0.5 / (Number(moon.cycle) || 28)) && g <= phaseGap(moon, d - 1, target, cal) && g < phaseGap(moon, d + 1, target, cal);
   }
@@ -605,11 +643,13 @@
   const optYear = v => (v === '' || v === null || v === undefined || !Number.isFinite(Number(v)) ? null : Math.trunc(Number(v)));
   /**
    * Year limits shared by the repeating rules: from_year / until_year (inclusive), every_years (yearly rules only,
-   * counted from from_year, or the epoch year) and times (how many occurrences, from the first). index is the
+   * counted from from_year, or the epoch year), times (how many occurrences, from the first) and cycle with cycle_at
+   * (only in years when the calendar's cycle number cycle is on its name number cycle_at). index is the
    * occurrence's number for times; yearly rules work it out from y.
    */
   function holidayYearOk(cal, r, y, index) {
-    const from = optYear(r.from_year), until = optYear(r.until_year);
+    const from = optYear(r.from_year), until = optYear(r.until_year), cycle = optYear(r.cycle);
+    if (cycle !== null && cycle >= 0) { const c = cyclesOf(cal, y)[cycle]; if (!c || c.index !== optYear(r.cycle_at)) return false; }
     if (from !== null && y < from) return false;
     if (until !== null && y > until) return false;
     if (index === undefined) {
@@ -962,7 +1002,7 @@
     const clim = climateFor(region);
     const hemi = region && region.settings && region.settings.hemisphere;
     const sea = season(cal, d, hemi);
-    const sdef = clim.seasons[sea.type] || clim.seasons.any || Object.values(clim.seasons)[0];
+    const sdef = climateSeason(clim, sea.type);
     const rng = rngFor(`${seed}|${region ? region.id : 0}|${d}|${nonce || 0}`);
 
     // temperature: random target in the seasonal range, smoothed toward yesterday
@@ -993,6 +1033,33 @@
 
     if (prev && prev.type === type && !streak) streak = (prev.streak || 0) + 1;
     return { type, temp, wind, season: sea.name, streak };
+  }
+
+  /** The climate's weather table for a season type, as genWeather picks it. */
+  function climateSeason(clim, type) { return clim.seasons[type] || clim.seasons.any || Object.values(clim.seasons)[0]; }
+  /**
+   * A region's year as the weather engine has it, for drawing: { start, days, hasSun, tempRange, outdoor }. Each day
+   * has its season (name and type), the range its daytime high is rolled from (lo, hi, in Celsius), the shares of
+   * days with rain and with snow in its season's weather mix (0 to 1), and its hours of daylight (null when the
+   * seasons give no sun times). Nothing is rolled, so it is the same for everyone.
+   */
+  function yearProfile(cal, region, year) {
+    const clim = climateFor(region), hemi = region && region.settings && region.settings.hemisphere;
+    const start = yearStart(cal, year), len = yearLength(cal, year), outdoor = openAir(region), mix = {};
+    const days = [];
+    let hasSun = false;
+    for (let i = 0; i < len; i++) {
+      const sea = season(cal, start + i, hemi), sdef = climateSeason(clim, sea.type);
+      if (!mix[sea.type]) {
+        const w = Object.entries(sdef.w || {}), total = w.reduce((a, [, v]) => a + v, 0) || 1;
+        const share = kind => (outdoor ? w.filter(([k]) => WEATHER[k] && WEATHER[k].precip === kind).reduce((a, [, v]) => a + v, 0) / total : 0);
+        mix[sea.type] = { rain: share('rain'), snow: share('snow') };
+      }
+      const sun = sunTimes(cal, start + i, hemi);
+      if (sun) hasSun = true;
+      days.push({ season: sea.name, type: sea.type, lo: sdef.t[0], hi: sdef.t[1], ...mix[sea.type], daylight: sun ? sun.daylight : null });
+    }
+    return { start, days, hasSun, tempRange: [Math.min(...days.map(d => d.lo)), Math.max(...days.map(d => d.hi))], outdoor };
   }
 
   // ---------------------------------------------------------------- weather by shift
@@ -2841,7 +2908,7 @@
     SHIFT_KEYS, SHIFT_ACTIONS, SHIFT_ACTION_GROUPS, addShiftAction, isOnTheMove, VIS_LABELS, WEATHER, WIND, CLIMATES, PRESETS, presetOptions,
     prep, shiftNames, quarterNames, TIME_MODES, timeMode, slotsPerDay, slotHours, slotWord, slotQuarter, slotsFromQuarters, isLeap, monthLeaps, leapTerms, calendarStats, yearNumber, yearFromNumber, cycleList, cyclesOf, yearStart, yearLength, monthLength, fromAbs, toAbs, weekday, weekLength, maxWeekdaysInMonth, ordinal,
     eraList, eraOf, eraYear, yearLabel, fmtDate, parseDate, fmtShift, addMonths, SEASON_TYPES, season, seasonStarts, monthSeasons, parseClock, fmtClock, sunTimes, sunLight, moons, allMoons, moonPhase, MOON_PHASES, sunEvents, sunEventsOn, SUN_EVENTS, holidayStartsOn, randomCalendar, tempWord, TEMP_WORDS, moonPhaseDay, isRedMoon, redMoonBearing, RED_MOON_POINTS, holidaysOn, holidayActive,
-    genWeather, shiftWeather, weatherLabel, WIND_SPEEDS, windSpeed, PRECIP_RATES, precipRate, GROUND_DAYS, GROUND_PRESETS, groundConditions, groundLabel, openAir, withOverrides, outlook, outlookWords, TEMP_UNITS, isImperial, fmtTemp, toTempUnit, fromTempUnit, visibility, climateFor, mod,
+    genWeather, yearProfile, slotSpan, moonSteps, moonPattern, MOON_STEPS_MIN, MOON_STEPS_MAX, shiftWeather, weatherLabel, WIND_SPEEDS, windSpeed, PRECIP_RATES, precipRate, GROUND_DAYS, GROUND_PRESETS, groundConditions, groundLabel, openAir, withOverrides, outlook, outlookWords, TEMP_UNITS, isImperial, fmtTemp, toTempUnit, fromTempUnit, visibility, climateFor, mod,
     KOPPEN, KOPPEN_GROUPS, KOPPEN_LETTERS, KOPPEN_SEASONS, WET_LABELS, koppenBase, koppenClimate, koppenCode, buildClimate, baselineWeights, describeBaseline,
     tuningDefaults, mergeTuning, tuningChanges, tuningProblem, setTuning, OUTDOOR_WEATHER, GROUND_WET_STEPS, GROUND_SNOW_STEPS,
     travel, fmtDuration, hoursToShifts, HYPERDRIVE_CLASSES, HYPER_ROUTES, HYPER_TRIPS, SOURCES, SPEEDS, SYSTEMS, DIST_UNITS, AU, LY, GENRES, SPEED_MODES, GENRE_MODES, genreOf, speedSamples, spaceDistances, STARS, starDistance,

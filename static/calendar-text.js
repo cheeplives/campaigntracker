@@ -31,10 +31,29 @@
       weekdays: (c.weekdays || []).join(', '),
       months: c.months.map(m => [m.name, m.days, m.leapDays || 0, m.intercalary ? (m.keepWeekday ? 'festival weekday' : 'festival') : '', ruleToText(m.leapRule)].filter((x, i) => i < 3 || x).join(', ')).join('\n'),
       cycles: E.cycleList(c).map(y => [y.name, y.start, ...y.names].join(', ')).join('\n'),
-      moons: (c.moons || []).map(m => [m.name, m.cycle, m.ref || 0, m.brightness ?? 1, m.color || '#e8e4d8', m.erratic ? 'erratic' : '', m.kind === 'red_moon' ? 'red moon' : '', m.hidden ? 'hidden' : '', m.shadow ? `shadow ${m.shadow}` : ''].filter((x, i) => i < 5 || x).join(', ')).join('\n'),
+      moons: (c.moons || []).map(m => [m.name, m.cycle, m.ref || 0, m.brightness ?? 1, m.color || '#e8e4d8', m.erratic ? 'erratic' : '', m.kind === 'red_moon' ? 'red moon' : '', m.hidden ? 'hidden' : '', m.shadow ? `shadow ${m.shadow}` : '',
+        Number(m.phases) ? `phases ${m.phases}` : '', Array.isArray(m.pattern) && m.pattern.length ? `pattern ${m.pattern.join(' ')}` : ''].filter((x, i) => i < 5 || x).join(', ')).join('\n'),
       shiftNames: E.quarterNames({ ...c, timeMode: 'shifts4' }).join(', '),
       eras: (c.eras || []).map(e => [e.name, e.abbr || '', e.start || 0, e.restart ? 'restart' : e.before ? 'before' : ''].filter((x, i) => i < 3 || x).join(', ')).join('\n'),
     };
+  }
+  /** A moon's "phases 8" (how many steps it shows in a cycle) and "pattern 0 0 4 4" (its phases written out) flags. */
+  function moonShape(name, flags) {
+    const out = {};
+    for (const f of flags) {
+      const steps = /^phases\s+(\S+)$/i.exec(f), pattern = /^pattern\s+(.+)$/i.exec(f);
+      if (steps) {
+        const n = Number(steps[1]);
+        if (!Number.isInteger(n) || n < 4 || n > 40) throw new Error(`Moon "${name}": phases must be a whole number between 4 and 40.`);
+        out.phases = n;
+      }
+      if (pattern) {
+        const p = pattern[1].trim().split(/\s+/).map(Number);
+        if (p.some(x => !Number.isInteger(x) || x < 0 || x > 7)) throw new Error(`Moon "${name}": a pattern is a row of phase numbers, each 0 (new) to 7 (waning crescent), with 4 for full.`);
+        out.pattern = p;
+      }
+    }
+    return out;
   }
   function textToCal(v, base, seasons) {
     const lines = s => s.split('\n').map(l => l.trim()).filter(Boolean).map(l => l.split(',').map(x => x.trim()));
@@ -67,6 +86,7 @@
     if (v.week_reset && c.weekdays.length) c.weekReset = true; else delete c.weekReset;
     if (v.no_year_zero) c.noYearZero = true; else delete c.noYearZero;
     if (v.season_tint) c.seasonTint = true; else delete c.seasonTint;
+    if (v.clock_face) c.clockFace = true; else delete c.clockFace;
     if (v.month_numbers) c.monthNumbers = true; else delete c.monthNumbers;
     if (v.day_of_year) c.dayOfYear = true; else delete c.dayOfYear;
     c.cycles = lines(v.cycles || '').map(([name, start, ...names]) => {
@@ -81,7 +101,8 @@
       erratic: flags.some(f => /err/i.test(f)), ...(flags.some(f => /red\s*moon/i.test(f)) ? { kind: 'red_moon' } : {}),
       // "hidden" keeps the moon from players; "shadow #223344" colours its dark side
       ...(flags.some(f => /^hidden$/i.test(f)) ? { hidden: true } : {}),
-      ...(flags.map(f => /^shadow\s+(#[0-9a-f]{6})$/i.exec(f)).filter(Boolean).slice(0, 1).map(m => ({ shadow: m[1].toLowerCase() }))[0] || {}) }));
+      ...(flags.map(f => /^shadow\s+(#[0-9a-f]{6})$/i.exec(f)).filter(Boolean).slice(0, 1).map(m => ({ shadow: m[1].toLowerCase() }))[0] || {}),
+      ...moonShape(name, flags) }));
     c.shiftNames = v.shiftNames.split(',').map(x => x.trim()).slice(0, 4);
     c.eras = lines(v.eras).map(([name, abbr, start, kind]) => {
       if (!Number.isFinite(Number(start)) || start === undefined || start === '') throw new Error(`Era "${name}" needs a first year`);
