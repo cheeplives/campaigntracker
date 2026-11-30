@@ -31,7 +31,7 @@
   const extOf = f => (/\.[a-z0-9]{1,5}$/i.exec(f.original_name || '') || [''])[0].toLowerCase()
     || ({ 'image/png': '.png', 'image/jpeg': '.jpg', 'image/gif': '.gif', 'image/webp': '.webp', 'application/pdf': '.pdf' }[f.mime] || '');
 
-  /** data: what ?a=campaign_export answered. opts: { Engine, LoreExport, toMarkdown, date, calendar } (calendar: the
+  /** data: what ?a=campaign_export answered. opts: { Engine, LoreExport, toMarkdown, date, calendar, Economy } (calendar: the
    * campaign's as the page holds it, when it has one). Returns { files: [{ path, data }] } (text files, campaign.json
    * among them) and { fetch: [{ path, id, name }] }: the stored files to add under those paths, by attachment id. */
   function build(data, opts) {
@@ -241,6 +241,73 @@
       }
       page('Clocks.md', L);
     }
+    // ---- Economy: how the campaign pays, its price book and shifts, favours, regular costs and the ledger
+    const econ = (() => { try { return JSON.parse(rows('economy_config')[0]?.config_json || 'null'); } catch { return null; } })();
+    if (econ && econ.set) {
+      const X = opts.Economy || null;
+      const num = n => (X ? X.fmtNum(n) : String(Number(n)));
+      const coins = n => (X ? X.fmtCoins(econ, Number(n)) : String(Number(n)));
+      const cell = v => mdText(String(v ?? '')).replace(/\n+/g, ' ');
+      const sheetName = new Map(rows('sheet_characters').map(c => [Number(c.id), entryName.get(Number(c.entry_id)) || `Character ${c.id}`]));
+      const side = id => (has(id) ? sheetName.get(Number(id)) || 'a character' : 'the party');
+      const levels = econ.wealth?.levels || [];
+      const level = n => (has(n) ? `${Number(n)} ${levels[Number(n)] || ''}`.trim() : '');
+      const SIZE = { 1: 'Small', 2: 'Significant', 3: 'Major' }, AVAIL = { common: 'Common', scarce: 'Scarce', rare: 'Rare', none: 'None' };
+      const L = [`# ${camp.name}: Economy`, '', '## How things are paid for', ''];
+      if (econ.coins?.on) L.push(`- **Coins:** the main coin is the ${mdText(econ.coins.base.name)}${has(econ.coins.base.abbr) ? ` (${mdText(econ.coins.base.abbr)})` : ''}.`
+        + (econ.coins.units || []).map(u => ` A ${mdText(u.name)} is worth ${num(u.worth)}.`).join(''));
+      if (econ.barter?.on) L.push(`- **Barter:** measured in ${mdText(econ.barter.unit)}.` + (econ.barter.goods || []).map(g => ` ${mdText(g.name)} is worth ${num(g.worth)}.`).join(''));
+      if (econ.wealth?.on) L.push(`- **Wealth:** ${levels.map((l, i) => `${i} ${mdText(l)}`).join(', ')}.`);
+      if (econ.favours?.on) L.push('- **Favours:** small, significant or major.');
+      L.push('');
+      const items = [...rows('economy_items')].sort((a, b) => String(a.category).localeCompare(String(b.category)) || String(a.name).localeCompare(String(b.name)));
+      const itemName = new Map(items.map(i => [Number(i.id), i.name]));
+      if (items.length) {
+        L.push('## Price book', '', '| Item | Category | Coins | Barter | Wealth | Favour | Availability | Notes |', '|---|---|---|---|---|---|---|---|',
+          ...items.map(i => `| ${cell(i.name)}${lock(i.is_secret)} | ${cell(i.category)} | ${has(i.coin_cost) ? cell(coins(i.coin_cost)) : ''} | ${has(i.barter_cost) ? num(i.barter_cost) : ''} | ${cell(level(i.wealth_level))} | ${SIZE[Number(i.favour_size)] || ''} | ${AVAIL[i.availability] || ''} | ${cell(i.notes)} |`), '');
+      }
+      const regionName = new Map(rows('regions').map(r => [Number(r.id), r.name]));
+      if (rows('economy_shifts').length) {
+        L.push('## Shifts', '');
+        for (const s of rows('economy_shifts')) {
+          const what = has(s.item_id) ? itemName.get(Number(s.item_id)) || 'One item' : has(s.category) ? s.category : 'Everything';
+          const change = [Math.abs(Number(s.multiplier) - 1) > 1e-6 ? `prices × ${num(s.multiplier)}` : '', has(s.availability) ? `availability ${String(AVAIL[s.availability] || s.availability).toLowerCase()}` : ''].filter(has).join(', ');
+          L.push(`- **${mdText(what)}** in ${mdText(has(s.region_id) ? regionName.get(Number(s.region_id)) || 'a region' : 'every region')}: ${change}${has(s.reason) ? ` (${mdText(s.reason)})` : ''}, ${has(s.until_day) ? `until ${day(s.until_day)}` : 'with no end set'}`);
+        }
+        L.push('');
+      }
+      const wealth = rows('economy_wealth');
+      if (wealth.length) L.push('## Wealth', '', ...wealth.map(w => `- ${mdText(Number(w.character_id) ? side(w.character_id) : 'The party')}: ${mdText(level(w.level))}`), '');
+      const favours = [...rows('economy_favours')].sort((a, b) => (a.status === 'open' ? 0 : 1) - (b.status === 'open' ? 0 : 1) || Number(b.since_day) - Number(a.since_day));
+      if (favours.length) {
+        const DONE = { called: 'called in', repaid: 'repaid', forgiven: 'forgiven' };
+        L.push('## Favours', '', ...favours.map(f => `- **${SIZE[Number(f.size)] || 'Small'}**${lock(f.is_secret)}: ${on(f.owed_to_party) ? `${mdText(f.other_name)} owes ${mdText(side(f.character_id))}` : `${mdText(side(f.character_id))} owes ${mdText(f.other_name)}`}`
+          + `${has(f.description) ? `: ${text(f.description).replace(/\n+/g, ' ')}` : ''}. Since ${day(f.since_day)}`
+          + (f.status === 'open' ? ', open.' : `, ${DONE[f.status] || f.status}${has(f.settled_day) ? ` ${day(f.settled_day)}` : ''}${has(f.settled_note) ? ` (${text(f.settled_note).replace(/\n+/g, ' ')})` : ''}.`)), '');
+      }
+      const fundOf = byId('party_funds');
+      if (rows('economy_costs').length) {
+        L.push('## Regular costs', '', ...rows('economy_costs').map(c => {
+          const f = has(c.fund_id) ? fundOf.get(Number(c.fund_id)) : null;
+          return `- **${mdText(c.name)}**: ${num(c.amount)} ${mdText(has(c.good) ? c.good : f ? f.currency : '')} every ${Number(c.every_days)} ${Number(c.every_days) === 1 ? 'day' : 'days'}, next due ${day(c.next_day)}`;
+        }), '');
+      }
+      const ledger = [...rows('economy_ledger')].sort((a, b) => Number(a.abs_day) - Number(b.abs_day) || Number(a.id) - Number(b.id));
+      if (ledger.length) {
+        L.push('## Ledger', '');
+        let last = null;
+        for (const e of ledger) {
+          if (Number(e.abs_day) !== last) { if (last !== null) L.push(''); L.push(`### ${day(e.abs_day)}`, ''); last = Number(e.abs_day); }
+          const n = has(e.amount) ? Number(e.amount) : null;
+          const amount = e.kind === 'coins' || e.kind === 'goods' ? `${n < 0 ? '−' : '+'} ${num(Math.abs(n))} ${mdText(e.unit)}`
+            : e.kind === 'wealth' ? `Wealth ${n === null ? Number(e.level_after) : `${Number(e.level_after) - n} to ${Number(e.level_after)}`}` : e.kind === 'favour' ? 'Favour' : 'Note';
+          const where = [has(e.character_id) ? side(e.character_id) : '', e.kind === 'coins' && has(e.character_id) ? 'Personal Funds' : '', e.place, who(e.created_by)].filter(has).map(mdText).join(', ');
+          L.push(`- **${amount}**${lock(e.is_secret)}${has(e.description) ? ` ${text(e.description).replace(/\n+/g, ' ')}` : ''}${where ? ` (${where})` : ''}`);
+        }
+        L.push('');
+      }
+      page('Economy.md', L);
+    }
     if (rows('downtimes').length) {
       const L = [`# ${camp.name}: Downtime`, ''];
       for (const d of [...rows('downtimes')].sort((a, b) => Number(a.start_shift) - Number(b.start_shift))) {
@@ -276,6 +343,7 @@
     const counts = [['Encyclopedia entries', entries.length, 'Encyclopedia/Encyclopedia.md'], ['Events', events.length, 'Events.md'], ['Days and shifts with notes', days.size, 'Calendar notes.md'],
       ['Sessions', sessions.length, 'Sessions'], ['Library tomes', rows('library_tomes').length, 'Library'], ['Holdings', ofWho('holdings', null).length, 'Party.md'],
       ['Characters', rows('sheet_characters').length, 'Characters.md'], ['Reminders', rows('reminders').length, 'Reminders.md'], ['Clocks', rows('clocks').length, 'Clocks.md'],
+      ['Price book items, favours and ledger entries', econ && econ.set ? rows('economy_items').length + rows('economy_favours').length + rows('economy_ledger').length : 0, 'Economy.md'],
       ['Rests and downtime', rows('downtimes').length, 'Downtime.md'], ['Maps', rows('maps').length, 'Maps.md'], ['Pictures and files', fetch.length, 'files']];
     const R = [`# ${camp.name}`, ''];
     if (has(camp.description)) R.push(text(camp.description), '');

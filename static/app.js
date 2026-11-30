@@ -5977,8 +5977,44 @@
           el('ul', {}, result.lines.map(l => el('li', {}, l))),
           result.worldHours ? el('p', { class: 'muted' }, 'The tracker follows the party, so it advances by ship time unless you pick world time below.') : null),
           isGM() ? departForm() : el('p', { class: 'muted' }, 'Only the GM can advance time.'));
+        out.querySelector('.result').append(travelCosts(E.hoursToShifts(cal(), result.hours)));
       } catch (err) { out.replaceChildren(el('p', { class: 'bad' }, err.message)); }
     });
+
+    /** What the Economy tab's regular costs (rations, wages, upkeep) will take while a trip of so many shifts passes, and
+     * whether the party has it: a note under the travel time that fills itself in. Nothing shows when the economy isn't
+     * set up or no cost falls due on the way. Departing passes the time, which is what takes the costs off. */
+    const travelCosts = shifts => {
+      const box = el('div', { class: 'travel-costs', hidden: true });
+      const to = Math.floor((nowShift() + shifts) / spd());
+      if (to <= today()) return box;
+      api('economy', { query: { cid: S.camp.id } }).then(D => {
+        if (!D.config?.set) return;
+        const X = Economy, due = X.costsDue(D.costs, today(), to);
+        const days = to - today();
+        if (!due.length) {
+          if (!D.costs.length && !S.viewAs) {
+            box.replaceChildren(el('p', { class: 'small muted' }, 'No regular costs are set, so nothing comes off the party\'s funds or goods on the way. ',
+              el('a', { href: `#/c/${S.camp.id}/economy/ledger` }, 'Add rations as a regular cost'), ' to have them taken off as the days pass.'));
+            box.hidden = false;
+          }
+          return;
+        }
+        const goods = X.partyGoods(D.config, D.gear).stock;
+        const line = ({ cost: c, times, total }) => {
+          const fund = c.fund_id === null ? null : D.funds.find(f => f.id === c.fund_id);
+          const have = c.good ? (goods.find(g => g.name.toLowerCase() === c.good.toLowerCase())?.amount ?? D.gear.filter(g => g.item.toLowerCase() === c.good.toLowerCase()).reduce((n, g) => n + g.amount, 0)) : fund ? fund.amount : null;
+          const unit = c.good || fund?.currency || c.currency || '';
+          return el('li', { 'data-cost': c.id }, el('strong', {}, `${X.fmtNum(total)} ${unit}`.trim()), ` for ${c.name}`, times > 1 ? ` (${times} times)` : '',
+            have === null ? null : have + 1e-6 < total ? el('span', { class: 'bad' }, `: the party has ${X.fmtNum(have)}, which is ${X.fmtNum(total - have)} short`) : `: the party has ${X.fmtNum(have)}`);
+        };
+        box.replaceChildren(el('h4', {}, 'Regular costs on the way', tip('From the Economy tab\'s regular costs: what falls due before the party arrives. Each is taken off, with a line in the ledger, as the time passes')),
+          el('ul', {}, due.map(line)),
+          el('p', { class: 'small muted' }, `Over ${days} ${days === 1 ? 'day' : 'days'}. `, el('a', { href: `#/c/${S.camp.id}/economy/ledger` }, 'Change them on the Ledger')));
+        box.hidden = false;
+      }).catch(() => {});
+      return box;
+    };
 
     /** Add names to a day's Locations visited, after what is there and skipping any it already lists. */
     const addLocations = async (d, names) => {

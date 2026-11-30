@@ -3060,6 +3060,24 @@ dialog.kit-dialog.econ-dialog { width: min(640px, calc(100vw - 32px)); max-heigh
 /* The privacy policy and terms (privacy/, terms/): plain pages with no app around them. */
 main.legal { max-width: 860px; }
 main.legal h2 { margin-top: 1.4em; } main.legal h3 { margin-top: 1em; }
+/* the Economy tab's later pieces: a session beside a ledger day, a character's own money, the Favours box on an entry's
+   page and a character's sheet, and Travel's note of the regular costs on the way */
+.econ-session { margin-left: 10px; font: 400 .82rem var(--body); }
+.econ-person { display: flex; flex-direction: column; gap: 2px; padding: 4px 0; }
+.econ-person > a { font-weight: 600; }
+.econ-undo-what { margin: 0; }
+.econ-favbox { margin: 14px 0; }   /* flat, like the sections beside it on an entry page or sheet */
+.econ-favbox[hidden] { display: none; }
+.econ-favbox h4 { margin: 0 0 6px; }
+.econ-favbox p { margin: 6px 0 0; }
+.econ-favlist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.econ-favlist li.secret { box-shadow: inset 3px 0 0 var(--secret); padding-left: 8px; }   /* GM only */
+.econ-favlist .econ-where { display: block; }
+.travel-costs { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+.travel-costs h4 { margin: 0 0 4px; }
+.travel-costs ul { margin: 0 0 6px; }
+.travel-costs p { margin: 0; }
+
 .cycleline { margin: -4px 0 10px; }
 .cycleseg { margin-right: 14px; white-space: nowrap; }
 .cycleseg strong { color: var(--text); font-weight: 600; }

@@ -6,6 +6,7 @@ const { watchErrors, expectNoErrors, person, signIn, api, approve, makeCampaign,
 const Engine = require("../../static/engine.js");
 const LoreExport = require("../../static/lore-export.js");
 const CampaignExport = require("../../static/campaign-export.js");
+const Economy = require("../../static/economy.js");
 test.afterEach(closeContexts);
 
 /** The files of a zip written by LoreExport.zip (nothing compressed): path => bytes. */
@@ -50,6 +51,18 @@ test("the pages are laid out from the rows: every kind of thing, GM-only marked,
       clocks: [{ id: 1, name: "The cult rises", description: "", segments: 6, filled: 2, visibility: "secret", by_gm: 1, entry_id: 1, archived: 0 }],
       downtimes: [{ id: 1, kind: "long", title: "A week off", start_shift: 12, end_shift: 40, activities_json: "[]", notes: "Rested", gm_notes: "" }],
       sheet_characters: [{ id: 1, entry_id: 2, kind: "npc", owner_id: null, field_values: "{}" }],
+      economy_config: [{ config_json: JSON.stringify({ set: true, coins: { on: true, base: { name: "Lunar", abbr: "L" }, units: [{ name: "Wheel", abbr: "W", worth: 20 }] }, barter: { on: true, unit: "Cow", goods: [{ name: "Sheep", worth: 0.2 }] }, wealth: { on: true, levels: ["Destitute", "Poor", "Free", "Noble"] }, favours: { on: true } }) }],
+      economy_items: [{ id: 1, name: "Sword | bronze", category: "Weapons", coin_cost: "45.0000", barter_cost: "2.0000", wealth_level: 2, favour_size: null, availability: "scarce", notes: "Good\nedge", is_secret: 0 },
+        { id: 2, name: "Crystal", category: "Magic", coin_cost: null, barter_cost: null, wealth_level: null, favour_size: 3, availability: "rare", notes: "", is_secret: 1 }],
+      economy_shifts: [{ id: 1, region_id: null, category: "Weapons", item_id: null, multiplier: "1.5000", availability: "rare", reason: "War", until_day: 9 }],
+      economy_wealth: [{ character_id: 0, level: 2 }, { character_id: 1, level: 3 }],
+      economy_favours: [{ id: 1, character_id: null, other_name: "Gringle", entry_id: 2, owed_to_party: 1, size: 2, description: "Held the shop", since_day: 3, status: "open", is_secret: 0 },
+        { id: 2, character_id: 1, other_name: "The Temple", entry_id: null, owed_to_party: 0, size: 1, description: "", since_day: 2, status: "repaid", settled_day: 5, settled_note: "A goat", is_secret: 1 }],
+      economy_costs: [{ id: 1, name: "Rations", amount: "2.0000", fund_id: null, good: "Cow", every_days: 1, next_day: 6 }, { id: 2, name: "Wages", amount: "7.5000", fund_id: 1, good: "", every_days: 7, next_day: 8 }],
+      economy_ledger: [{ id: 2, abs_day: 5, kind: "coins", amount: "-12.5000", unit: "Lunars", character_id: null, place: "Chest", description: "Bought rope", is_secret: 0, created_by: 9 },
+        { id: 1, abs_day: 3, kind: "wealth", amount: "1.0000", level_after: 2, unit: "", character_id: null, place: "", description: "The harvest", is_secret: 0, created_by: 7 },
+        { id: 3, abs_day: 5, kind: "coins", amount: "3.0000", unit: "Lunars", character_id: 1, place: "Purse", description: "Sold a knife", is_secret: 1, created_by: 7 },
+        { id: 4, abs_day: 5, kind: "note", amount: null, unit: "", character_id: null, place: "", description: "Owed a round", is_secret: 0, created_by: 9 }],
       maps: [{ id: 1, name: "Apple Lane map", image_id: 11, width: 300, height: 200, scale_per_px: 0.5, scale_unit: "m", is_secret: 0 }],
       map_pins: [{ id: 1, map_id: 1, kind: "entry", entry_id: 1, label: "", note: "The crossroads", is_secret: 1 }],
       map_routes: [{ id: 1, map_id: 1, name: "North road", is_secret: 0 }],
@@ -58,7 +71,7 @@ test("the pages are laid out from the rows: every kind of thing, GM-only marked,
         { id: 12, parent_type: "encyclopedia", parent_id: 1, kind: "embed", embed_url: "https://example.com/art" }],
     },
   };
-  const r = CampaignExport.build(data, { Engine, LoreExport, toMarkdown: strip, date: "2026-11-10" });
+  const r = CampaignExport.build(data, { Engine, LoreExport, Economy, toMarkdown: strip, date: "2026-11-10" });
   const file = p => { const f = r.files.find(x => x.path === p); expect(f, p).toBeTruthy(); return f.data; };
   expect(r.fetch).toEqual([{ path: "files/10 lane.png", id: 10, name: "lane.png" }, { path: "files/11 lane.png", id: 11, name: "lane.png" }]);   // an embed is a link, not a file
   expect(JSON.parse(file("campaign.json"))).toEqual(data);
@@ -91,6 +104,17 @@ test("the pages are laid out from the rows: every kind of thing, GM-only marked,
   expect(file("Clocks.md")).toContain("- **The cult rises** (2 of 6, Secret 🔒, about Apple Lane)");
   for (const s of ["## A week off", `${Engine.fmtShift(cal, 12)} to ${Engine.fmtShift(cal, 40)}`, "Rested"]) expect(file("Downtime.md")).toContain(s);
   for (const s of ["## Apple Lane map", "![Apple Lane map](files/11%20lane.png)", "300 × 200 px · 1 px = 0.5 m", "- Apple Lane 🔒: The crossroads", "- North road"]) expect(file("Maps.md")).toContain(s);
+
+  // the Economy page: how things are paid for, the price book, shifts, wealth, favours, regular costs and the ledger by day
+  const econ = file("Economy.md");
+  for (const s of ["# Sartar: Economy", "- **Coins:** the main coin is the Lunar (L). A Wheel is worth 20.", "- **Barter:** measured in Cow. Sheep is worth 0.2.", "- **Wealth:** 0 Destitute, 1 Poor, 2 Free, 3 Noble.",
+    "| Crystal 🔒 | Magic |  |  |  | Major | Rare |  |", "| Sword \\| bronze | Weapons | 2 W 5 L | 2 | 2 Free |  | Scarce | Good edge |",
+    `- **Weapons** in every region: prices × 1.5, availability rare (War), until ${Engine.fmtDate(cal, 9)}`, "- The party: 2 Free", "- Gringle: 3 Noble",
+    `- **Significant**: Gringle owes the party: Held the shop. Since ${Engine.fmtDate(cal, 3)}, open.`, `- **Small** 🔒: Gringle owes The Temple. Since ${Engine.fmtDate(cal, 2)}, repaid ${Engine.fmtDate(cal, 5)} (A goat).`,
+    `- **Rations**: 2 Cow every 1 day, next due ${Engine.fmtDate(cal, 6)}`, `- **Wages**: 7.5 Lunars every 7 days, next due ${Engine.fmtDate(cal, 8)}`,
+    `### ${Engine.fmtDate(cal, 3)}`, "- **Wealth 1 to 2** The harvest (Jo)", "- **− 12.5 Lunars** Bought rope (Chest, Kai)", "- **+ 3 Lunars** 🔒 Sold a knife (Gringle, Personal Funds, Purse, Jo)", "- **Note** Owed a round (Kai)"]) expect(econ, s).toContain(s);
+  expect(econ.indexOf("The harvest")).toBeLessThan(econ.indexOf("Bought rope"));   // oldest day first
+  expect(readme).toContain("Price book items, favours and ledger entries: 8, in [Economy](Economy.md)");
 
   // an empty campaign still gives a front page and its rows
   const empty = CampaignExport.build({ campaign: { name: "New", calendar: cal, current_shift: 0 }, people: {}, tables: {} }, { Engine, LoreExport, toMarkdown: strip, date: "2026-11-10" });

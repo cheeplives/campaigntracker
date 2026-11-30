@@ -1,8 +1,10 @@
 // The Economy tab: a GM picks how the campaign pays for things (coins, barter, wealth, favours), fills in everyday
 // prices and uploads a price book; prices shift by region; "Can the party afford it?" pays from Party Funds; the ledger
-// keeps what was gained and spent, regular costs come off as time passes, and favours stay open until settled.
+// keeps what was gained and spent, regular costs come off as time passes, and favours stay open until settled. A
+// deleted ledger line can put back what it changed, a character's Personal Funds keep their own lines, Travel says what
+// the regular costs will take on the way, and favours show on the Encyclopedia entry and sheet they are about.
 const { test, expect } = require("@playwright/test");
-const { watchErrors, expectNoErrors, person, signIn, api, approve, makeCampaign, newContext, closeContexts, goTab, sql } = require("./helpers");
+const { watchErrors, expectNoErrors, person, signIn, api, approve, makeCampaign, newContext, closeContexts, goTab, sql, makeXlsx } = require("./helpers");
 test.afterEach(closeContexts);
 
 const CONFIG = {
@@ -301,4 +303,260 @@ test("the economy is copied with a campaign, its ledger pointing at the copy's o
   expect(s.items.map(i => i.name)).toContain("Rope");
   expect(s.favours).toEqual([]);
   expect((await api(page, "economy_ledger", undefined, setup)).json.entries).toEqual([]);
+});
+
+/** A template whose sheet has a Holdings page, and a character on it made by whoever p is signed in as. */
+async function characterOf(gm, p, cid, name) {
+  const layout = { sections: [{ key: "stats", title: "Stats", fields: [{ key: "str", label: "Strength", type: "number" }] }, { key: "personal_holdings", title: "Personal Holdings", page: "Holdings", holdings: true, fields: [] }] };
+  const tpl = (await ok(gm, "template_save", { name: `Economy sheet ${cid} ${name}`, game: "Test RPG", layout })).template;
+  return (await ok(p, "character_create", { template_id: tpl.id, name }, cid)).character;
+}
+
+test("a price book is uploaded from an Excel file, and other spreadsheet kinds are turned away", async ({ page, browser }) => {
+  const errors = watchErrors(page);
+  const { cid } = await gmAndPlayer(page, browser, "Economy Excel");
+  await page.goto(`index.html#/c/${cid}/economy`);
+  const xlsx = makeXlsx([["Item", "Category", "Coins", "Barter", "Wealth", "Availability"], ["Rope, 50 ft", "Gear", 3, 2, "Poor", "Scarce"], ["Riding horse", "Animals", "12 crowns", "", "Rich", ""], ["Broken", "Gear", "lots", "", "", ""]]);
+  await page.getByLabel("Price book file").setInputFiles({ name: "prices.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: xlsx });
+  const d = page.locator(".econ-dialog");
+  await expect(d).toContainText("2 items read from prices.xlsx: 2 new, 0 already in the book");
+  await expect(d).toContainText('Row 4: "lots" isn\'t a price in coins');
+  await d.getByRole("button", { name: "Add 2 items" }).click();
+  await expect(page.locator("#toast")).toContainText("2 added, 0 changed");
+  const items = (await api(page, "economy", undefined, cid)).json.items;
+  expect(items.find(i => i.name === "Rope, 50 ft")).toMatchObject({ category: "Gear", coin_cost: 3, barter_cost: 2, wealth_level: 1, availability: "scarce" });
+  expect(items.find(i => i.name === "Riding horse")).toMatchObject({ coin_cost: 240, wealth_level: 4 });
+  // an old Excel file, or a file that only claims to be Excel, adds nothing and says why
+  await page.getByLabel("Price book file").setInputFiles({ name: "prices.xls", mimeType: "application/vnd.ms-excel", buffer: Buffer.from("old") });
+  await expect(page.locator("dialog[open]")).toContainText("Save it as Excel (.xlsx) or CSV");
+  await page.locator("dialog[open]").getByRole("button").last().click();
+  await page.getByLabel("Price book file").setInputFiles({ name: "notreally.xlsx", mimeType: "application/octet-stream", buffer: Buffer.from("Item,Coins\nRope,1\n") });
+  await expect(page.locator("dialog[open]")).toContainText("That isn't an Excel (.xlsx) file.");
+  expectNoErrors(errors);
+});
+
+test("deleting a ledger entry can put back what it changed: coins, goods and a wealth level", async ({ page, browser }) => {
+  const errors = watchErrors(page);
+  const { cid, pp } = await gmAndPlayer(page, browser, "Economy undo");
+  const fund = (await ok(page, "funds_save", { currency: "Silver marks", location: "Strongbox", amount: 50 }, cid)).id;
+  const amount = async () => (await api(page, "economy", undefined, cid)).json.funds.find(f => f.id === fund)?.amount;
+  const entry = async what => (await api(page, "economy_ledger", undefined, cid)).json.entries.find(e => e.description === what);
+  const session = (await ok(page, "session_save", {}, cid)).session;
+  await ok(page, "economy_entry_save", { kind: "coins", amount: -8, fund_id: fund, description: "A round for the inn" }, cid);
+  await ok(page, "economy_entry_save", { kind: "coins", amount: -5, fund_id: fund, description: "Toll at the bridge" }, cid);
+  expect(await amount()).toBe(37);
+
+  // the ledger's day says which session it was, and links to it
+  await page.goto(`index.html#/c/${cid}/economy/ledger`);
+  const label = page.locator(".econ-day .econ-session");
+  await expect(label).toHaveText(`Session ${session.number}`);
+  await expect(label).toHaveAttribute("href", `#/c/${cid}/sessions/${session.id}`);
+
+  // put back: the line goes and the 8 returns to the funds line
+  const round = page.locator(".econ-entry").filter({ hasText: "A round for the inn" });
+  await round.getByRole("button").click();
+  const d = page.locator("dialog[open]");
+  await expect(d).toContainText("Delete this ledger entry?");
+  await expect(d.getByLabel("Put it back as well")).toBeChecked();
+  await expect(d.locator(".econ-undo-what")).toHaveText("Putting it back: 8 sm goes back on Party Funds.");
+  await d.getByRole("button", { name: "Delete entry" }).click();
+  await expect(page.locator("#toast")).toContainText("Entry deleted and put back");
+  await expect(round).toHaveCount(0);
+  await expect(page.locator(".econ-funds")).toContainText("45");
+  expect(await amount()).toBe(45);
+  // only the line: the toll stays paid
+  await page.locator(".econ-entry").filter({ hasText: "Toll at the bridge" }).getByRole("button").click();
+  await d.getByLabel("Only take the line out").check();
+  await d.getByRole("button", { name: "Delete entry" }).click();
+  await expect(page.locator("#toast")).toContainText("Entry deleted");
+  await expect(page.locator(".econ-entry").filter({ hasText: "Toll at the bridge" })).toHaveCount(0);
+  expect(await amount()).toBe(45);
+
+  // goods come back out of Gear and Loot
+  await ok(page, "economy_entry_save", { kind: "goods", amount: 12, unit: "Day's food", description: "Rations bought" }, cid);
+  await ok(page, "economy_entry_save", { kind: "goods", amount: -4, unit: "Day's food", description: "Rations eaten" }, cid);
+  const food = async () => (await api(page, "holdings", undefined, cid)).json.gear.find(g => g.item === "Day's food").amount;
+  expect(await food()).toBe(8);
+  expect((await ok(page, "economy_entry_delete", { id: (await entry("Rations eaten")).id, undo: true }, cid)).undone).toBe(true);
+  expect(await food()).toBe(12);
+  // a wealth level returns to what it was, and to unset when the entry was the first to set one
+  await ok(page, "economy_wealth_set", { character_id: 0, level: 3, description: "A good season" }, cid);
+  await ok(page, "economy_wealth_set", { character_id: 0, level: 1, description: "The fire" }, cid);
+  await ok(page, "economy_entry_delete", { id: (await entry("The fire")).id, undo: true }, cid);
+  expect((await api(page, "economy", undefined, cid)).json.wealth["0"]).toBe(3);
+  await ok(page, "economy_entry_delete", { id: (await entry("A good season")).id, undo: true }, cid);
+  expect((await api(page, "economy", undefined, cid)).json.wealth["0"]).toBeUndefined();
+
+  // a note changes nothing, and an entry whose funds line is gone has nothing to put back; a player can't undo the GM's
+  await ok(page, "economy_entry_save", { kind: "note", description: "Just a note" }, cid);
+  expect((await entry("Just a note")).can_undo).toBe(false);
+  expect((await api(page, "economy_entry_delete", { id: (await entry("Just a note")).id, undo: true }, cid)).status).toBe(400);
+  await ok(page, "economy_entry_save", { kind: "coins", amount: -1, fund_id: fund, description: "A candle" }, cid);
+  expect((await entry("A candle")).can_undo).toBe(true);
+  expect((await api(pp, "economy_entry_delete", { id: (await entry("A candle")).id, undo: true }, cid)).status).toBe(403);
+  await ok(page, "funds_delete", { id: fund }, cid);
+  expect((await entry("A candle")).can_undo).toBe(false);
+  expect((await api(page, "economy_entry_delete", { id: (await entry("A candle")).id, undo: true }, cid)).status).toBe(400);
+  await page.reload();
+  await page.locator(".econ-entry").filter({ hasText: "A candle" }).getByRole("button").click();
+  await expect(d).toContainText("only the line can be taken out");
+  await expect(d.getByLabel("Put it back as well")).toHaveCount(0);
+  await d.getByRole("button", { name: "Delete entry" }).click();
+  await expect(page.locator(".econ-entry").filter({ hasText: "A candle" })).toHaveCount(0);
+  expectNoErrors(errors);
+});
+
+test("a character's Personal Funds keep their own ledger lines, seen by its player and the GM only", async ({ page, browser }) => {
+  const errors = watchErrors(page);
+  const { cid, pp } = await gmAndPlayer(page, browser, "Economy personal");
+  const quin = person("Quin");
+  const qp = await (await newContext(browser)).newPage();
+  await signIn(qp, quin);
+  await approve(browser, quin.email);
+  await ok(page, "member_add", { email: quin.email, role: "player" }, cid);
+  const ch = await characterOf(page, pp, cid, "Brannoc");
+  await ok(page, "funds_save", { currency: "Silver marks", location: "Strongbox", amount: 50 }, cid);
+  const purse = (await ok(pp, "funds_save", { character_id: ch.id, currency: "Silver marks", location: "Purse", amount: 30 }, cid)).id;
+
+  // Pip spends from Brannoc's purse through the ledger
+  await pp.goto(`index.html#/c/${cid}/economy/ledger`);
+  const mine = pp.locator(".econ-personal .econ-person");
+  await expect(mine).toContainText("Brannoc");
+  await expect(mine).toContainText("30");
+  await pp.getByRole("button", { name: "+ New entry" }).click();
+  const d = pp.locator(".econ-dialog");
+  await expect(d.getByLabel("Funds line").locator("optgroup")).toHaveCount(2);
+  await d.getByLabel("Funds line").selectOption({ label: "Silver marks · Purse (30)" });
+  await d.getByLabel("Amount").fill("4");
+  await d.getByLabel("What for").fill("New boots");
+  await d.getByRole("button", { name: "Save entry" }).click();
+  const boots = pp.locator(".econ-entry").filter({ hasText: "New boots" });
+  await expect(boots.locator(".econ-amt")).toHaveText("− 4 sm");
+  await expect(boots.locator(".econ-where")).toHaveText("Brannoc · Personal Funds · Purse");
+  await expect(mine).toContainText("26");
+  await expect(pp.locator(".econ-funds")).toContainText("50");   // the party's money is untouched
+  // an amount changed by hand on the sheet's Holdings page is noted against the character too
+  await ok(pp, "funds_save", { id: purse, character_id: ch.id, currency: "Silver marks", location: "Purse", amount: 20 }, cid);
+  const seenBy = async p => (await api(p, "economy_ledger", undefined, cid)).json.entries.filter(e => e.personal).map(e => [e.description, e.amount, e.character.name]);
+  expect(await seenBy(pp)).toEqual([["Changed on Personal Funds", -6, "Brannoc"], ["New boots", -4, "Brannoc"]]);
+
+  // the other player sees none of it, and can neither post to the purse nor delete its lines
+  expect(await seenBy(qp)).toEqual([]);
+  expect((await api(qp, "economy", undefined, cid)).json.personal).toEqual([]);
+  expect((await api(qp, "economy_entry_save", { kind: "coins", amount: -1, fund_id: purse, description: "Not mine" }, cid)).status).toBeGreaterThanOrEqual(400);
+  const id = (await api(pp, "economy_ledger", undefined, cid)).json.entries.find(e => e.description === "New boots").id;
+  expect((await api(qp, "economy_entry_delete", { id, undo: true }, cid)).status).toBe(404);
+  await qp.goto(`index.html#/c/${cid}/economy/ledger`);
+  await expect(qp.locator(".econ-ledger")).toBeVisible();
+  await expect(qp.locator(".econ-personal")).toHaveCount(0);
+  await expect(qp.locator(".econ-entry").filter({ hasText: "New boots" })).toHaveCount(0);
+
+  // the GM sees every character's lines, and picks whose to read
+  await ok(page, "economy_entry_save", { kind: "note", description: "The party met a tinker" }, cid);
+  await page.goto(`index.html#/c/${cid}/economy/ledger`);
+  await expect(page.locator(".econ-entry")).toHaveCount(3);
+  await page.getByLabel("Whose").selectOption({ label: "Brannoc" });
+  await expect(page.locator(".econ-entry")).toHaveCount(2);
+  await page.getByLabel("Whose").selectOption({ label: "The party" });
+  await expect(page.locator(".econ-entry")).toHaveCount(1);
+  await expect(page.locator(".econ-entry")).toContainText("The party met a tinker");
+  await page.getByLabel("Whose").selectOption({ label: "Everyone" });
+  // the GM puts the boots back: the 4 returns to the purse
+  await page.locator(".econ-entry").filter({ hasText: "New boots" }).getByRole("button").click();
+  await expect(page.locator("dialog[open] .econ-undo-what")).toHaveText("Putting it back: 4 sm goes back on Brannoc's Personal Funds.");
+  await page.locator("dialog[open]").getByRole("button", { name: "Delete entry" }).click();
+  await expect(page.locator(".econ-personal .econ-person")).toContainText("24");
+  expectNoErrors(errors);
+});
+
+test("Travel says what the regular costs will take on the way, and whether the party has it", async ({ page, browser }) => {
+  const errors = watchErrors(page);
+  const { cid } = await gmAndPlayer(page, browser, "Economy travel");
+  const trip = async km => {
+    await page.locator("input[name=distance]").fill(String(km));
+    await page.getByRole("button", { name: "Calculate" }).click();
+  };
+  await page.goto(`index.html#/c/${cid}/travel`);
+  await page.locator("select.travel-mode").selectOption("overland");
+  await page.locator("input[name=speed]").fill("5");
+  await page.locator("select[name=shifts]").selectOption("4");
+  // with no regular cost yet, it says how to have rations taken off
+  await trip(360);
+  const note = page.locator(".result .travel-costs");
+  await expect(note).toContainText("No regular costs are set");
+  await expect(note.getByRole("link", { name: "Add rations as a regular cost" })).toHaveAttribute("href", `#/c/${cid}/economy/ledger`);
+
+  // 360 km at 5 km/h, four 6-hour shifts a day, is three days: rations come off three times, and the party has 4
+  await ok(page, "economy_entry_save", { kind: "goods", amount: 4, unit: "Day's food", description: "Rations bought" }, cid);
+  const fund = (await ok(page, "funds_save", { currency: "Silver marks", location: "Strongbox", amount: 50 }, cid)).id;
+  const costs = (await ok(page, "economy_cost_save", { name: "Rations", amount: 2, good: "Day's food", every_days: 1 }, cid)).costs;
+  await ok(page, "economy_cost_save", { name: "Guide's wages", amount: 5, fund_id: fund, every_days: 2 }, cid);
+  await ok(page, "economy_cost_save", { name: "Rent", amount: 40, fund_id: fund, every_days: 30, next_day: 400 }, cid);
+  await trip(360);
+  await expect(note.locator("h4")).toContainText("Regular costs on the way");
+  const rations = note.locator(`li[data-cost="${costs[0].id}"]`);
+  await expect(rations).toHaveText("6 Day's food for Rations (3 times): the party has 4, which is 2 short");
+  await expect(rations.locator(".bad")).toHaveCount(1);
+  await expect(note.locator("li").filter({ hasText: "Guide's wages" })).toHaveText("5 Silver marks for Guide's wages: the party has 50");
+  await expect(note.locator("li")).toHaveCount(2);   // the rent isn't due on the way
+  await expect(note).toContainText("Over 3 days.");
+  // with enough food nothing is short
+  await ok(page, "economy_entry_save", { kind: "goods", amount: 6, unit: "Day's food", description: "More rations" }, cid);
+  await trip(360);
+  await expect(rations).toHaveText("6 Day's food for Rations (3 times): the party has 10");
+  await expect(note.locator(".bad")).toHaveCount(0);
+  // a trip that ends the same day has no note
+  await trip(10);
+  await expect(page.locator(".result")).toBeVisible();
+  await expect(page.locator(".result .travel-costs")).toBeHidden();
+  expectNoErrors(errors);
+});
+
+test("favours show on the Encyclopedia entry and the character sheet they are about", async ({ page, browser }) => {
+  const errors = watchErrors(page);
+  const { cid, pp } = await gmAndPlayer(page, browser, "Economy favour boxes");
+  const voss = (await ok(page, "entry_save", { name: "Captain Aldric Voss", category: "person", notes: "<p>Captain of the watch</p>" }, cid)).id;
+  const plain = (await ok(page, "entry_save", { name: "Old Petra", category: "person", notes: "<p>Sells herbs</p>" }, cid)).id;
+  const ch = await characterOf(page, pp, cid, "Brannoc");
+  await ok(page, "economy_favour_save", { other_name: "Captain Aldric Voss", owed_to_party: true, size: 3, description: "they brought his daughter back" }, cid);
+  await ok(page, "economy_favour_save", { other_name: "Captain Aldric Voss", character_id: ch.id, size: 1, description: "a night's lodging" }, cid);
+  await ok(page, "economy_favour_save", { other_name: "Captain Aldric Voss", owed_to_party: true, size: 2, description: "kept quiet about the smuggling", is_secret: true }, cid);
+  const done = (await ok(page, "economy_favour_save", { other_name: "Captain Aldric Voss", owed_to_party: true, size: 1, description: "a drink" }, cid));
+  const all = (await api(page, "economy", undefined, cid)).json.favours;
+  await ok(page, "economy_favour_settle", { id: all.find(f => f.description === "a drink").id, status: "repaid" }, cid);
+  expect(done.ok).toBe(true);
+
+  // the GM's page for the captain lists the three open ones, the secret one marked, and counts the settled one
+  await page.goto(`index.html#/c/${cid}/encyclopedia/${voss}`);
+  const box = page.locator(".econ-favbox");
+  await expect(box.locator("h4")).toContainText("Favours");
+  await expect(box.locator("li")).toHaveCount(3);
+  await expect(box.locator("li").filter({ hasText: "daughter" })).toContainText("Major Captain Aldric Voss owes the party: they brought his daughter back");
+  await expect(box.locator("li").filter({ hasText: "lodging" })).toContainText("Small Brannoc owes Captain Aldric Voss: a night's lodging");
+  await expect(box.locator("li.secret")).toContainText("kept quiet about the smuggling");
+  await expect(box).toContainText("1 settled.");
+  await expect(box.getByRole("link", { name: "Open Favours" })).toHaveAttribute("href", `#/c/${cid}/economy/favours`);
+  // an entry no favour is about has no box
+  await page.goto(`index.html#/c/${cid}/encyclopedia/${plain}`);
+  await expect(page.locator("h2, h1").filter({ hasText: "Old Petra" }).first()).toBeVisible();
+  await expect(page.locator(".econ-favbox")).toHaveCount(0);
+
+  // the player sees the open ones that aren't secret, on the captain's page and on Brannoc's sheet
+  await pp.goto(`index.html#/c/${cid}/encyclopedia/${voss}`);
+  await expect(pp.locator(".econ-favbox li")).toHaveCount(2);
+  await expect(pp.locator(".econ-favbox")).not.toContainText("smuggling");
+  await pp.goto(`index.html#/c/${cid}/characters/${ch.id}`);
+  const sheet = pp.locator(".econ-favbox");
+  await expect(sheet.locator("li")).toHaveCount(1);
+  await expect(sheet.locator("li")).toContainText("Brannoc owes Captain Aldric Voss: a night's lodging");
+  await expect(sheet.locator("li a")).toHaveAttribute("href", `#/c/${cid}/encyclopedia/${voss}`);
+  // the answers hold only what the asker may see, and nothing once favours are turned off
+  const about = async () => (await pp.request.get(`api/index.php?${new URLSearchParams({ a: "economy_favours", cid, entry_id: voss })}`)).json();
+  expect((await about()).favours.map(f => f.description).sort()).toEqual(["a drink", "a night's lodging", "they brought his daughter back"]);
+  await ok(page, "economy_config_save", { config: { ...CONFIG, favours: { on: false } } }, cid);
+  expect(await about()).toMatchObject({ on: false, favours: [] });
+  await pp.reload();
+  await expect(pp.locator(".sheet-page, .sheet").first()).toBeVisible();
+  await expect(pp.locator(".econ-favbox")).toHaveCount(0);
+  expectNoErrors(errors);
 });

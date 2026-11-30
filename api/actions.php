@@ -154,6 +154,7 @@ const ACTIONS = [
     'clock_delete' => ['who' => 'member', 'touch' => true],
     'economy' => ['get' => true, 'who' => 'member'],
     'economy_ledger' => ['get' => true, 'who' => 'member'],
+    'economy_favours' => ['get' => true, 'who' => 'member'],
     'economy_config_save' => ['who' => 'gm', 'touch' => true],
     'economy_item_save' => ['who' => 'gm', 'touch' => true],
     'economy_item_delete' => ['who' => 'gm', 'touch' => true],
