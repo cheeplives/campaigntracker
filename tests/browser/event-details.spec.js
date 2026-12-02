@@ -43,6 +43,7 @@ test("an event's details are written and shown as rich text", async ({ page, bro
   await card.getByRole("button", { name: "Edit" }).click();
   await expect(page.locator("form.event .ev-details .ql-editor strong")).toHaveText("plainly");
   await page.locator("form.event").getByRole("button", { name: "Cancel" }).click();
+  await expect(page.locator("form.event")).toHaveCount(0);   // Cancel redraws the day; wait for it before the next click
   await old.getByRole("button", { name: "Edit" }).click();
   await expect(page.locator("form.event .ev-details .ql-editor")).toContainText("<b>not bold</b>");
   await page.locator("form.event").getByRole("button", { name: "Save event" }).click();
