@@ -97,7 +97,35 @@
   const gcd = (a, b) => { while (b) [a, b] = [b, a % b]; return a; };
   const lcm = (a, b) => a / gcd(a, b) * b;
   /** Festival (intercalary) days sit outside the weekday cycle unless marked keepWeekday (like the Shire's Yule days). */
-  function inWeek(m) { return !m.intercalary || !!m.keepWeekday; }
+  function inWeek(m) { return !ownWeek(m) && (!m.intercalary || !!m.keepWeekday); }
+  /** A month's own week (month.week, a list of day names), or null. Such a month starts on its first weekday and counts
+   * its own week through, and the calendar's week waits: the month after carries on from where the week left off. */
+  function ownWeek(m) { return m && Array.isArray(m.week) && m.week.length ? m.week : null; }
+  /** The weekday names month m goes by: its own week, the calendar's, or none for festival days outside the week. */
+  function monthWeek(cal, m) {
+    const mo = cal.months[m];
+    return ownWeek(mo) || (inWeek(mo) ? cal.weekdays || [] : []);
+  }
+  /** The name of day d's weekday, or '' where it has none. */
+  function weekdayName(cal, d) {
+    const wd = weekday(cal, d);
+    return wd === null ? '' : monthWeek(cal, fromAbs(cal, d).month)[wd] || '';
+  }
+  /**
+   * The week day d falls in, as { from, to } absolute days: from the first weekday to the day before the next one. A
+   * week also ends where a month with its own week begins or ends. Festival days outside the week stay with the week
+   * they follow. A calendar with no weekdays counts seven days from d.
+   */
+  function weekBounds(cal, d) {
+    prep(cal);
+    const kind = x => { const p = fromAbs(cal, x), mo = cal.months[p.month]; return ownWeek(mo) ? `${p.year}|${p.month}` : inWeek(mo) && cal.weekdays.length ? 'main' : null; };
+    if (!cal.weekdays.length && kind(d) === null) return { from: d, to: d + 6 };
+    const edge = (a, b) => { const ka = kind(a), kb = kind(b); return ka !== null && kb !== null && ka !== kb; };
+    let from = d, to = d;
+    for (let guard = 0; guard < 400 && weekday(cal, from) !== 0 && !edge(from - 1, from); guard++) from--;
+    for (let guard = 0; guard < 400 && weekday(cal, to + 1) !== 0 && !edge(to, to + 1); guard++) to++;
+    return { from, to };
+  }
   /** The names of the day's four quarters, which weather and light are worked out for: the shift names in four-shift mode. */
   function quarterNames(cal) {
     let n = timeMode(cal) === 'shifts4' ? cal.shiftNames || [] : [];
@@ -239,8 +267,9 @@
   /** weekday index or null (intercalary days and calendars without weeks have none) */
   function weekday(cal, d) {
     prep(cal);
+    const p = fromAbs(cal, d), own = ownWeek(cal.months[p.month]);
+    if (own) return mod(p.day - 1, own.length);
     if (!cal.weekdays.length) return null;
-    const p = fromAbs(cal, d);
     if (!inWeek(cal.months[p.month])) return null;
     // with weekReset every month starts on the first weekday, so the week never carries over from the month before
     if (cal.weekReset) return mod(p.day - 1, cal.weekdays.length);
@@ -253,9 +282,11 @@
   function weekLength(cal) { return cal.weekdays && cal.weekdays.length ? cal.weekdays.length : 7; }
   /** The most times one weekday can fall in a month (5 for Gregorian, 4 for the Imperial 8-day week, 10 for a 3-day week of 30-day months). */
   function maxWeekdaysInMonth(cal) {
-    if (!cal.weekdays || !cal.weekdays.length) return 0;
-    const W = cal.weekdays.length;
-    return (cal.months || []).filter(inWeek).reduce((n, m) => Math.max(n, Math.ceil((Number(m.days || 0) + Number(m.leapDays || 0)) / W)), 0);
+    const W = (cal.weekdays || []).length;
+    return (cal.months || []).reduce((n, m) => {
+      const w = ownWeek(m) ? m.week.length : inWeek(m) ? W : 0;
+      return w ? Math.max(n, Math.ceil((Number(m.days || 0) + Number(m.leapDays || 0)) / w)) : n;
+    }, 0);
   }
   /** 1 → '1st', 2 → '2nd', 11 → '11th', 22 → '22nd' */
   function ordinal(n) {
@@ -310,12 +341,11 @@
   function fmtDate(cal, d, opts = {}) {
     const p = fromAbs(cal, d);
     const mo = cal.months[p.month];
-    const wd = weekday(cal, d);
-    const W = (wd !== null && !opts.noWeekday) ? cal.weekdays[wd] : '';
+    const W = opts.noWeekday ? '' : weekdayName(cal, d);
     if (p.intercalary && monthLength(cal, p.year, p.month) === 1) return `${W ? `${W}, ` : ''}${mo.name}, ${yearLabel(cal, p.year)}`;
     const fmt = cal.dateFormat || '{W}, {d} {M} {Y}';
     // {w} is the name of the week within the month, for months that name theirs (Glorantha's Disorder Week, Harmony Week…)
-    const wk = (mo.weeks || [])[Math.floor((p.day - 1) / weekLength(cal))] || '';
+    const wk = (mo.weeks || [])[Math.floor((p.day - 1) / (monthWeek(cal, p.month).length || weekLength(cal)))] || '';
     let out = fmt.replace('{d}', p.day).replace('{M}', mo.name).replace('{Y}', yearLabel(cal, p.year)).replace('{W}', W).replace('{w}', wk)
       .replace('{E}', (eraOf(cal, p.year).era || {}).name || '').replace('{C}', cyclesOf(cal, p.year).map(c => c.value).join(', '));
     return out.replace(/(,\s*)+,/g, ',').replace(/^[\s,·—-]+/, '').trim();
@@ -2959,7 +2989,7 @@
 
   const Engine = {
     SHIFT_KEYS, SHIFT_ACTIONS, SHIFT_ACTION_GROUPS, addShiftAction, isOnTheMove, VIS_LABELS, WEATHER, WIND, CLIMATES, PRESETS, presetOptions,
-    prep, shiftNames, quarterNames, TIME_MODES, timeMode, slotsPerDay, slotHours, slotWord, slotQuarter, slotsFromQuarters, isLeap, monthLeaps, leapTerms, calendarStats, yearNumber, yearFromNumber, cycleList, cyclesOf, yearStart, yearLength, monthLength, fromAbs, toAbs, weekday, weekLength, maxWeekdaysInMonth, ordinal,
+    ownWeek, monthWeek, weekdayName, weekBounds, prep, shiftNames, quarterNames, TIME_MODES, timeMode, slotsPerDay, slotHours, slotWord, slotQuarter, slotsFromQuarters, isLeap, monthLeaps, leapTerms, calendarStats, yearNumber, yearFromNumber, cycleList, cyclesOf, yearStart, yearLength, monthLength, fromAbs, toAbs, weekday, weekLength, maxWeekdaysInMonth, ordinal,
     eraList, eraOf, eraYear, yearLabel, fmtDate, parseDate, fmtShift, addMonths, SEASON_TYPES, season, seasonStarts, monthSeasons, parseClock, fmtClock, sunTimes, sunLight, moons, allMoons, moonPhase, MOON_PHASES, sunEvents, sunEventsOn, SUN_EVENTS, holidayStartsOn, randomCalendar, tempWord, TEMP_WORDS, moonPhaseDay, isRedMoon, redMoonBearing, RED_MOON_POINTS, holidaysOn, holidayActive,
     seasonsDrift, seasonSpan, seasonRound, genWeather, yearProfile, slotSpan, moonSteps, moonPattern, MOON_STEPS_MIN, MOON_STEPS_MAX, shiftWeather, weatherLabel, WIND_SPEEDS, windSpeed, PRECIP_RATES, precipRate, GROUND_DAYS, GROUND_PRESETS, groundConditions, groundLabel, openAir, withOverrides, outlook, outlookWords, TEMP_UNITS, isImperial, fmtTemp, toTempUnit, fromTempUnit, visibility, climateFor, mod,
     KOPPEN, KOPPEN_GROUPS, KOPPEN_LETTERS, KOPPEN_SEASONS, WET_LABELS, koppenBase, koppenClimate, koppenCode, buildClimate, baselineWeights, describeBaseline,

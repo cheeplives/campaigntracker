@@ -2328,17 +2328,8 @@
       cycleYear = y;
     } else {
       // walk back to the first weekday, then forward through a full week (festival days have no weekday)
-      const wl = E.weekLength(c);
-      let start = anchor, guard = 0;
-      if (c.weekdays.length) while (E.weekday(c, start) !== 0 && guard++ < 400) start--;
-      let end = start, n = 0;
-      while (n < wl && end - start < 400) {
-        // where every month starts its own week, a month's last week stops at the month's end
-        if (c.weekReset && end > start && E.weekday(c, end) === 0) break;
-        if (!c.weekdays.length || E.weekday(c, end) !== null) n++;
-        end++;
-      }
-      from = start; to = end - 1;
+      // (where every month starts its own week, or a month has a week of its own, a week stops at the month's end)
+      ({ from, to } = E.weekBounds(c, anchor));
       title = `${E.fmtDate(c, from, { noWeekday: true })} – ${E.fmtDate(c, to, { noWeekday: true })}`;
     }
     const step = dir => {
@@ -2477,9 +2468,10 @@
   }
 
   function monthGrid(from, to, data) {
-    const c = cal(), wl = E.weekLength(c);
-    const p = E.fromAbs(c, from);
-    if (c.months[p.month].intercalary || !c.weekdays.length) {
+    const c = cal(), p = E.fromAbs(c, from);
+    // the month's week: the calendar's, or its own where it has one
+    const week = E.monthWeek(c, p.month), wl = week.length || E.weekLength(c);
+    if (!week.length) {
       return el('div', { class: 'grid-free', style: { gridTemplateColumns: `repeat(${Math.min(wl, to - from + 1)}, minmax(0,1fr))` } },
         Array.from({ length: to - from + 1 }, (_, i) => dayCell(from + i, data)));
     }
@@ -2488,7 +2480,7 @@
     for (let i = 0; i < lead; i++) cells.push(el('div', { class: 'daycell empty' }));
     for (let d = from; d <= to; d++) cells.push(dayCell(d, data));
     return el('div', {},
-      el('div', { class: 'grid-head', style: { gridTemplateColumns: `repeat(${wl}, minmax(0,1fr))` } }, c.weekdays.map(n => el('div', { 'data-tip': n }, n.slice(0, 3)))),
+      el('div', { class: 'grid-head', style: { gridTemplateColumns: `repeat(${wl}, minmax(0,1fr))` } }, week.map(n => el('div', { 'data-tip': n }, n.slice(0, 3)))),
       el('div', { class: 'grid', style: { gridTemplateColumns: `repeat(${wl}, minmax(0,1fr))` } }, cells));
   }
 
@@ -2504,7 +2496,7 @@
       if (d < today()) cls.push('past');
       if (p.intercalary) cls.push('festival');
       rows.push(el('a', { class: cls.join(' '), href: `#/c/${S.camp.id}/day/${d}`, role: 'listitem' },
-        el('div', { class: 'ml-date' }, el('span', { class: 'ml-num' }, p.day), el('span', { class: 'ml-wd' }, wd === null || wd === undefined ? c.months[p.month].name : c.weekdays[wd]),
+        el('div', { class: 'ml-date' }, el('span', { class: 'ml-num' }, p.day), el('span', { class: 'ml-wd' }, wd === null || wd === undefined ? c.months[p.month].name : E.weekdayName(c, d)),
           c.dayOfYear ? el('span', { class: 'dc-doy', 'data-tip': `Day ${p.doy + 1} of the year` }, p.doy + 1) : null),
         el('div', { class: 'ml-main' },
           hol.map(x => el('div', { class: 'chip', style: { background: x.color }, 'data-tip': x.description || `Holiday: ${x.name}` }, x.name)),
@@ -2526,8 +2518,8 @@
    * weather only for the days the clock has reached (or all of it, where players see future weather).
    */
   async function monthPng(from, to, data, title, sub) {
-    const c = cal(), wl = E.weekLength(c), p0 = E.fromAbs(c, from);
-    const free = c.months[p0.month].intercalary || !c.weekdays.length;
+    const c = cal(), p0 = E.fromAbs(c, from), week = E.monthWeek(c, p0.month), wl = week.length || E.weekLength(c);
+    const free = !week.length;
     const cols = free ? Math.max(1, Math.min(wl || 7, to - from + 1)) : wl, lead = free ? 0 : (E.weekday(c, from) || 0);
     const rowsN = Math.ceil((lead + to - from + 1) / cols);
     const css = getComputedStyle(document.body), ink = k => css.getPropertyValue(k).trim();
@@ -2546,7 +2538,7 @@
     const fit = (t, w) => { t = String(t); if (g.measureText(t).width <= w) return t; while (t.length > 1 && g.measureText(`${t}…`).width > w) t = t.slice(0, -1); return `${t.trimEnd()}…`; };
     g.fillStyle = col.text; g.font = `600 30px ${disp}`; g.fillText(fit(title, W - PAD * 2), PAD, 44);
     if (sub) { g.fillStyle = col.dim; g.font = `14px ${body}`; g.fillText(fit(sub, W - PAD * 2), PAD, 68); }
-    if (!free) { g.fillStyle = col.dim; g.font = `700 13px ${body}`; c.weekdays.forEach((n, i) => g.fillText(fit(n, CW - 4), PAD + i * (CW + GAP) + 2, HEAD + 16)); }
+    if (!free) { g.fillStyle = col.dim; g.font = `700 13px ${body}`; week.forEach((n, i) => g.fillText(fit(n, CW - 4), PAD + i * (CW + GAP) + 2, HEAD + 16)); }
     const seeWx = d => d <= today() || !!settings().players_see_future_weather;
     for (let d = from; d <= to; d++) {
       const k = lead + d - from, x = PAD + (k % cols) * (CW + GAP), y = HEAD + WD + Math.floor(k / cols) * (CH + GAP), p = E.fromAbs(c, d);
@@ -2613,14 +2605,14 @@
 
   /** Every month of the year starting on day `from`, each as a small grid. A month's name opens it in the month view. */
   function yearGrid(from, data) {
-    const c = cal(), wl = E.weekLength(c), st = vs(), y = E.fromAbs(c, from).year;
+    const c = cal(), st = vs(), y = E.fromAbs(c, from).year;
     const months = [];
     c.months.forEach((mo, m) => {
       const len = E.monthLength(c, y, m);
       if (len <= 0) return; // leap-only months in common years
       const start = E.toAbs(c, y, m, 1);
       const cells = [];
-      const weeks = !mo.intercalary && c.weekdays.length;
+      const week = E.monthWeek(c, m), weeks = week.length > 0, wl = week.length || E.weekLength(c);
       if (weeks) for (let i = 0, lead = E.weekday(c, start) || 0; i < lead; i++) cells.push(el('span', { class: 'ycell empty' }));
       for (let d = start; d < start + len; d++) cells.push(yearCell(d, data));
       const cols = weeks ? wl : Math.min(wl, len);
@@ -2628,7 +2620,7 @@
         onclick: () => { st.mode = 'month'; st.anchor = start; route(); } }, len === 1 && mo.intercalary ? `★ ${mo.name}` : `${monthNo(c, m)}${mo.name}`);
       months.push(el('div', { class: 'ymonth' + (mo.intercalary ? ' festival' : '') + (today() >= start && today() < start + len ? ' current' : '') },
         open,
-        weeks ? el('div', { class: 'ygrid ygrid-head', style: { gridTemplateColumns: `repeat(${wl}, minmax(0,1fr))` } }, c.weekdays.map(n => el('span', { 'data-tip': n }, n.slice(0, 2)))) : null,
+        weeks ? el('div', { class: 'ygrid ygrid-head', style: { gridTemplateColumns: `repeat(${wl}, minmax(0,1fr))` } }, week.map(n => el('span', { 'data-tip': n }, n.slice(0, 2)))) : null,
         el('div', { class: 'ygrid', style: { gridTemplateColumns: `repeat(${cols}, minmax(0,1fr))` } }, cells)));
     });
     return el('div', { class: 'yeargrid' }, months);
@@ -6640,7 +6632,7 @@
     const inCycle = hasYear(r.cycle) ? `, in ${cyc?.names[Number(r.cycle_at)] ?? '?'} years` : '';
     const tail = `${span}${limit ? `, ${limit}` : ''}${inCycle}`;
     if (r.type === 'fixed') return `${often}: ${r.day} ${mname}${tail}`;
-    if (r.type === 'nth_weekday') return `${often}: ${nthLabel(Number(r.n))} ${c.weekdays[r.weekday] || '?'} of ${mname}${tail}`;
+    if (r.type === 'nth_weekday') return `${often}: ${nthLabel(Number(r.n))} ${(c.months[r.month] ? E.monthWeek(c, Number(r.month)) : c.weekdays)[r.weekday] || '?'} of ${mname}${tail}`;
     if (r.type === 'once') return `Once: ${E.fmtDate(c, Number(r.abs_day))}${span}`;
     if (r.type === 'every_n') return `Every ${r.interval} days from ${E.fmtDate(c, Number(r.start), { noWeekday: true })}${tail}`;
     if (r.type === 'moon_phase') {
@@ -6671,7 +6663,7 @@
     const c = cal(), r = x.rule || {};
     const fromAbsYear = () => E.fromAbs(c, today()).year;
     // Nth weekday needs weeks; offered on a calendar without any only to keep a rule it already has
-    const hasWeeks = c.weekdays.length > 0 || r.type === 'nth_weekday';
+    const hasWeeks = c.weekdays.length > 0 || c.months.some(m => E.ownWeek(m)) || r.type === 'nth_weekday';
     // likewise moon phases need a moon
     const hasMoons = (c.moons || []).length > 0 || r.type === 'moon_phase';
     // a solstice or equinox comes from the seasons' sunrise and sunset times
@@ -6691,7 +6683,16 @@
     const phaseSel = select(E.MOON_PHASES.map(([label, icon], i) => [i, `${icon} ${label}`]), r.phase ?? 4, { name: 'phase' });
     const moonMonthSel = select([[-1, 'Any month'], ...c.months.map((m, i) => [i, m.name])], r.type === 'moon_phase' && hasYear(r.month) ? r.month : -1, { name: 'moon_month' });
     const dayIn = el('input', { type: 'number', min: 1, name: 'day', value: r.day || 1 });
-    const wdSel = select(c.weekdays.map((w, i) => [i, w]), r.weekday ?? 0, { name: 'weekday' });
+    const wdSel = select([], r.weekday ?? 0, { name: 'weekday' });
+    // the weekdays are those of the month picked, which may have a week of its own
+    const wdHint = el('span');
+    const fillWeekdays = () => {
+      const names = E.monthWeek(c, Number(monthSel.value) || 0), keep = wdSel.options.length ? Number(wdSel.value) : Number(r.weekday ?? 0);
+      wdSel.replaceChildren(...names.map((w, i) => el('option', { value: i, selected: i === keep }, w)));
+      wdHint.textContent = names.length ? `${names.length} days a week${E.ownWeek(c.months[Number(monthSel.value) || 0]) ? ', in this month\'s own week' : ''}` : 'This month has no weekdays';
+    };
+    monthSel.addEventListener('change', fillWeekdays);
+    fillWeekdays();
     // as many as a weekday can fall in the longest month: 5 for a 7-day week, 4 for an 8-day one, more for short weeks
     const maxN = Math.max(1, E.maxWeekdaysInMonth(c), Number(r.n) || 0);
     const nSel = select([...Array.from({ length: maxN }, (_, i) => [i + 1, E.ordinal(i + 1)]), ...Array.from({ length: maxN - 1 }, (_, i) => [-1 - i, nthLabel(-1 - i)[0].toUpperCase() + nthLabel(-1 - i).slice(1)])], r.n ?? 1, { name: 'n' });
@@ -6710,7 +6711,7 @@
     const oncePick = datePicker(r.abs_day ?? today()), startPick = datePicker(r.start ?? today());
     const interval = el('input', { type: 'number', min: 1, name: 'interval', value: r.interval || 30 });
     const parts = {
-      month: field('Month', monthSel), day: field('Day', dayIn), weekday: field('Weekday', wdSel, `${E.weekLength(c)} days a week`), n: field('Which one', nSel),
+      month: field('Month', monthSel), day: field('Day', dayIn), weekday: field('Weekday', wdSel, wdHint), n: field('Which one', nSel),
       once: field('Date', oncePick), start: field('First occurrence', startPick), interval: field('Repeat every (days)', interval, null, 'Counted in days, ignoring months and years. Good for market days or a comet'),
       moon: field('Moon', moonSel), phase: field('Phase', phaseSel, null, 'Falls on the one day each cycle when the moon is nearest this phase'), moon_month: field('Only in', moonMonthSel, null, 'Every time the phase comes round, or only when it falls in one month'),
       every_years: field('Every (years)', everyIn, null, '1 for every year, 4 for every fourth year (counted from the first year, or the calendar\'s first year if that is blank)'),
