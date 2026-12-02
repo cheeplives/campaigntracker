@@ -1675,11 +1675,14 @@ try {
     case 'events':
         $cid = cid();
         $isGm = role($cid) === 'gm';
-        $st = db()->prepare('SELECT e.id, e.abs_day, e.end_day, e.shift, e.shift_end, e.title, e.body, e.is_secret, ' . AUTHOR_SQL . ' AS author
+        $st = db()->prepare('SELECT e.id, e.abs_day, e.end_day, e.shift, e.shift_end, e.title, e.body, e.body_format, e.is_secret, ' . AUTHOR_SQL . ' AS author
             FROM events e LEFT JOIN users u ON u.id=e.created_by LEFT JOIN campaign_members m ON m.campaign_id=e.campaign_id AND m.user_id=e.created_by
             WHERE e.campaign_id=?' . ($isGm ? '' : ' AND e.is_secret=0') . ' ORDER BY e.abs_day, e.shift IS NOT NULL, e.shift, e.id');
         $st->execute([$cid]);
         $events = $st->fetchAll();
+        // the lists, the search and the timeline read an event's Details as text; the day shows them formatted
+        foreach ($events as &$e) { $e['body'] = day_note_text($e['body'], $e['body_format']); unset($e['body_format']); }
+        unset($e);
         if ($events) {
             // note bodies come along so the search finds an event by what was said about it
             $st = db()->prepare('SELECT n.event_id, n.body FROM event_notes n JOIN events e ON e.id=n.event_id
@@ -1716,7 +1719,7 @@ try {
         $st = db()->prepare('SELECT shift, activity, visibility_override' . ($isGm ? ', gm_notes' : '') . ' FROM shifts WHERE campaign_id=? AND abs_day=? ORDER BY shift');
         $st->execute([$cid, $ad]);
         $shifts = $st->fetchAll();
-        $st = db()->prepare('SELECT e.id, e.abs_day, e.end_day, e.shift, e.shift_end, e.title, e.body, e.is_secret, e.created_by, ' . AUTHOR_SQL . ' AS author, ' . user_name_sql() . ' AS player
+        $st = db()->prepare('SELECT e.id, e.abs_day, e.end_day, e.shift, e.shift_end, e.title, e.body, e.body_format, e.is_secret, e.created_by, ' . AUTHOR_SQL . ' AS author, ' . user_name_sql() . ' AS player
             FROM events e LEFT JOIN users u ON u.id=e.created_by LEFT JOIN campaign_members m ON m.campaign_id=e.campaign_id AND m.user_id=e.created_by
             WHERE e.campaign_id=? AND e.abs_day <= ? AND COALESCE(e.end_day, e.abs_day) >= ?' . ($isGm ? '' : ' AND e.is_secret=0') . ' ORDER BY e.shift IS NULL DESC, e.shift, e.id');
         $st->execute([$cid, $ad, $ad]);
@@ -1948,13 +1951,19 @@ try {
         $secret = $role === 'gm' ? (p('is_secret') ? 1 : 0) : ($old ? (int)$old['is_secret'] : 0);
         $title = trim((string)str_in(p('title'), 200, false));
         if ($title === '') fail('Title required');
-        $args = [$ad, $end, $shift, $shiftEnd, $title, str_in(p('body'), 20000), $secret];
+        // Details sent with format 'html' are rich text, cleaned here. An event is secret as a whole (GM only), so a
+        // secret paragraph inside one is dropped.
+        if (p('body_format') === 'html') {
+            $html = rich_open(rich_html_clean((string)str_in(p('body'), 200000)));
+            [$text, $fmt] = [$html === '' ? null : $html, 'html'];
+        } else [$text, $fmt] = [str_in(p('body'), 20000), 'plain'];
+        $args = [$ad, $end, $shift, $shiftEnd, $title, $text, $fmt, $secret];
         if (!$id) need_row_room($cid, 'events', 1);
         db()->beginTransaction();
         if ($id) {
-            db()->prepare('UPDATE events SET abs_day=?, end_day=?, shift=?, shift_end=?, title=?, body=?, is_secret=? WHERE id=? AND campaign_id=?')->execute([...$args, $id, $cid]);
+            db()->prepare('UPDATE events SET abs_day=?, end_day=?, shift=?, shift_end=?, title=?, body=?, body_format=?, is_secret=? WHERE id=? AND campaign_id=?')->execute([...$args, $id, $cid]);
         } else {
-            db()->prepare('INSERT INTO events (abs_day, end_day, shift, shift_end, title, body, is_secret, campaign_id, created_by) VALUES (?,?,?,?,?,?,?,?,?)')->execute([...$args, $cid, $u['id']]);
+            db()->prepare('INSERT INTO events (abs_day, end_day, shift, shift_end, title, body, body_format, is_secret, campaign_id, created_by) VALUES (?,?,?,?,?,?,?,?,?,?)')->execute([...$args, $cid, $u['id']]);
             $id = (int)db()->lastInsertId();
         }
         if (array_key_exists('tags', body())) save_event_tags($cid, $id, p('tags'));

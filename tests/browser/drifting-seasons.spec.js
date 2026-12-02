@@ -109,8 +109,11 @@ test("a GM sets the seasons by length in Settings, and the calendar follows them
   // year 1's first month has spring to the 25th; a year on, summer begins on the 6th
   await page.goto(`./#/c/${cid}/calendar`);
   await expect(page.locator(".seasonline")).toContainText("Summer begins on day 26");
-  for (let i = 0; i < 4; i++) await page.getByRole("button", { name: "▶", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Thaw 2" })).toBeVisible();
+  // one month at a time, each waited for, so no click lands on a month that is being redrawn
+  for (const month of ["High 1", "Fall 1", "Deep 1", "Thaw 2"]) {
+    await page.getByRole("button", { name: "▶", exact: true }).click();
+    await expect(page.getByRole("heading", { name: month })).toBeVisible();
+  }
   await expect(page.locator(".seasonline")).toContainText("Summer begins on day 6");
 
   // back to dates: the lengths are kept on the seasons but no longer used

@@ -195,7 +195,8 @@ CREATE TABLE IF NOT EXISTS events (
   shift TINYINT UNSIGNED NULL,                      -- first shift; NULL = all day
   shift_end TINYINT UNSIGNED NULL,                  -- last shift (on end_day if set); NULL = same as shift
   title VARCHAR(200) NOT NULL,
-  body TEXT,
+  body MEDIUMTEXT,
+  body_format VARCHAR(8) NOT NULL DEFAULT 'plain',   -- 'html' = rich text, cleaned by api/richtext.php
   is_secret TINYINT(1) NOT NULL DEFAULT 0,
   created_by BIGINT UNSIGNED NULL,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,

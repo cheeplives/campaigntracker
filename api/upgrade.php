@@ -164,6 +164,8 @@ function upgrade_steps(): array {
             'The Assistant\'s campaign guide has room for a campaign prompt: a longer brief with the campaign\'s agenda, principles and what is in motion.'],
         ['062_statblocks.sql', fn(PDO $p) => !db_has_column($p, 'sheet_templates', 'kind'),
             'Added NPC stat blocks: short blocks in a game\'s own NPC format on a Person entry\'s page. Load the stat block starters with Site Admin → Sheets → Load starter templates.'],
+        ['063_event_rich_text.sql', fn(PDO $p) => !db_has_column($p, 'events', 'body_format'),
+            'An event\'s Details can now be formatted, like a day\'s notes.'],
     ];
 }
 
