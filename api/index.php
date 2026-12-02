@@ -1658,7 +1658,7 @@ try {
         $st = db()->prepare('SELECT abs_day, shift, activity, visibility_override' . ($isGm ? ', gm_notes' : '') . ' FROM shifts WHERE campaign_id=? AND abs_day BETWEEN ? AND ?');
         $st->execute([$cid, $from, $to]);
         $shifts = $st->fetchAll();
-        $st = db()->prepare('SELECT id, abs_day, end_day, shift, shift_end, title, is_secret FROM events WHERE campaign_id=? AND abs_day <= ? AND COALESCE(end_day, abs_day) >= ?' . ($isGm ? '' : ' AND is_secret=0') . ' ORDER BY abs_day, shift');
+        $st = db()->prepare('SELECT id, abs_day, end_day, shift, shift_end, title, is_secret, color, display FROM events WHERE campaign_id=? AND abs_day <= ? AND COALESCE(end_day, abs_day) >= ?' . ($isGm ? '' : ' AND is_secret=0') . ' ORDER BY abs_day, shift');
         $st->execute([$cid, $to, $from]);
         $events = $st->fetchAll();
         attach_tags($events);
@@ -1675,7 +1675,7 @@ try {
     case 'events':
         $cid = cid();
         $isGm = role($cid) === 'gm';
-        $st = db()->prepare('SELECT e.id, e.abs_day, e.end_day, e.shift, e.shift_end, e.title, e.body, e.body_format, e.is_secret, ' . AUTHOR_SQL . ' AS author
+        $st = db()->prepare('SELECT e.id, e.abs_day, e.end_day, e.shift, e.shift_end, e.title, e.body, e.body_format, e.is_secret, e.color, e.display, ' . AUTHOR_SQL . ' AS author
             FROM events e LEFT JOIN users u ON u.id=e.created_by LEFT JOIN campaign_members m ON m.campaign_id=e.campaign_id AND m.user_id=e.created_by
             WHERE e.campaign_id=?' . ($isGm ? '' : ' AND e.is_secret=0') . ' ORDER BY e.abs_day, e.shift IS NOT NULL, e.shift, e.id');
         $st->execute([$cid]);
@@ -1719,7 +1719,7 @@ try {
         $st = db()->prepare('SELECT shift, activity, visibility_override' . ($isGm ? ', gm_notes' : '') . ' FROM shifts WHERE campaign_id=? AND abs_day=? ORDER BY shift');
         $st->execute([$cid, $ad]);
         $shifts = $st->fetchAll();
-        $st = db()->prepare('SELECT e.id, e.abs_day, e.end_day, e.shift, e.shift_end, e.title, e.body, e.body_format, e.is_secret, e.created_by, ' . AUTHOR_SQL . ' AS author, ' . user_name_sql() . ' AS player
+        $st = db()->prepare('SELECT e.id, e.abs_day, e.end_day, e.shift, e.shift_end, e.title, e.body, e.body_format, e.is_secret, e.color, e.display, e.created_by, ' . AUTHOR_SQL . ' AS author, ' . user_name_sql() . ' AS player
             FROM events e LEFT JOIN users u ON u.id=e.created_by LEFT JOIN campaign_members m ON m.campaign_id=e.campaign_id AND m.user_id=e.created_by
             WHERE e.campaign_id=? AND e.abs_day <= ? AND COALESCE(e.end_day, e.abs_day) >= ?' . ($isGm ? '' : ' AND e.is_secret=0') . ' ORDER BY e.shift IS NULL DESC, e.shift, e.id');
         $st->execute([$cid, $ad, $ad]);
@@ -1928,7 +1928,7 @@ try {
         $old = null;
         if ($id) {
             // the event must be this campaign's, or its tags (saved below by event id) would be another campaign's
-            $st = db()->prepare('SELECT created_by, is_secret FROM events WHERE id=? AND campaign_id=?');
+            $st = db()->prepare('SELECT created_by, is_secret, color, display FROM events WHERE id=? AND campaign_id=?');
             $st->execute([$id, $cid]);
             $old = $st->fetch();
             if (!$old) fail('Event not found', 404);
@@ -1957,13 +1957,19 @@ try {
             $html = rich_open(rich_html_clean((string)str_in(p('body'), 200000)));
             [$text, $fmt] = [$html === '' ? null : $html, 'html'];
         } else [$text, $fmt] = [str_in(p('body'), 20000), 'plain'];
-        $args = [$ad, $end, $shift, $shiftEnd, $title, $text, $fmt, $secret];
+        // its own colour ('' or nothing sent: the first tag's, as before) and how it shows on the calendar
+        // Each is kept as it was when a caller from before them leaves it out of an edit.
+        $sent = fn(string $k): bool => array_key_exists($k, body());
+        $color = p('color');
+        $color = !$sent('color') && $old ? $old['color'] : (is_string($color) && preg_match(TAG_COLOR, $color) ? strtolower($color) : null);
+        $display = !$sent('display') && $old ? $old['display'] : (p('display') === 'fill' ? 'fill' : 'dot');
+        $args = [$ad, $end, $shift, $shiftEnd, $title, $text, $fmt, $secret, $color, $display];
         if (!$id) need_row_room($cid, 'events', 1);
         db()->beginTransaction();
         if ($id) {
-            db()->prepare('UPDATE events SET abs_day=?, end_day=?, shift=?, shift_end=?, title=?, body=?, body_format=?, is_secret=? WHERE id=? AND campaign_id=?')->execute([...$args, $id, $cid]);
+            db()->prepare('UPDATE events SET abs_day=?, end_day=?, shift=?, shift_end=?, title=?, body=?, body_format=?, is_secret=?, color=?, display=? WHERE id=? AND campaign_id=?')->execute([...$args, $id, $cid]);
         } else {
-            db()->prepare('INSERT INTO events (abs_day, end_day, shift, shift_end, title, body, body_format, is_secret, campaign_id, created_by) VALUES (?,?,?,?,?,?,?,?,?,?)')->execute([...$args, $cid, $u['id']]);
+            db()->prepare('INSERT INTO events (abs_day, end_day, shift, shift_end, title, body, body_format, is_secret, color, display, campaign_id, created_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)')->execute([...$args, $cid, $u['id']]);
             $id = (int)db()->lastInsertId();
         }
         if (array_key_exists('tags', body())) save_event_tags($cid, $id, p('tags'));

@@ -3175,3 +3175,10 @@ dialog.kit-dialog.year-dialog { width: min(820px, calc(100vw - 32px)); max-heigh
 .event.editing .ev-details { margin: 6px 0 10px; }
 .event.editing .ev-details .rt-editor .ql-editor { min-height: 96px; }
 .event .ev-body { margin: 6px 0; }
+
+/* An event highlighted on the calendar: its line washed in its colour (its own, or its first tag's), with an edge of
+   the same colour. The text keeps the text colour, so it reads in every scheme. */
+.evline.fill { background: color-mix(in srgb, var(--ev) 20%, transparent); border-left: 3px solid var(--ev); border-radius: 3px; padding: 1px 4px; }
+.evline.fill .evdot { display: none; }
+.event.editing .ev-look { align-items: center; gap: 8px 14px; margin: 6px 0; }
+.event.editing .ev-look input[type=color] { width: 44px; height: var(--ctl-h); padding: 2px; }

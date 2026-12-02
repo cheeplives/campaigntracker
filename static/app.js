@@ -2432,8 +2432,15 @@
 
   const dayReminders = d => S.reminders.filter(x => Math.floor(x.due_shift / spd()) === d);
   const reminderTip = rs => rs.map(x => `🔔 ${shiftNames()[E.mod(x.due_shift, spd())]}: ${x.title}`).join('\n');
-  const evLine = e => el('div', { class: 'evline' + (Number(e.is_secret) ? ' secret' : ''), 'data-tip': Number(e.is_secret) ? 'Secret event: only GMs can see it' : null },
-    Number(e.is_secret) ? '🔒 ' : el('span', { class: 'evdot', style: e.tags?.length ? { color: e.tags[0].color } : null }, '● '), e.title);
+  /** An event's colour: its own, or its first tag's (null when it has neither). */
+  const evColor = e => e.color || e.tags?.[0]?.color || null;
+  const evLine = e => {
+    const color = evColor(e), fill = e.display === 'fill' && !!color;
+    const line = el('div', { class: 'evline' + (Number(e.is_secret) ? ' secret' : '') + (fill ? ' fill' : ''), 'data-tip': Number(e.is_secret) ? 'Secret event: only GMs can see it' : null },
+      Number(e.is_secret) ? '🔒 ' : el('span', { class: 'evdot', style: color ? { color } : null }, '● '), e.title);
+    if (fill) line.style.setProperty('--ev', color);   // el()'s style object can't set custom properties
+    return line;
+  };
   /** The classes that tint a day by its season, when the calendar asks for it: the party's region's season, by climate. */
   function seasonTint(d) {
     const c = cal();
@@ -2572,7 +2579,14 @@
       let left = evs.length;
       for (const e of evs) {
         if (ty > y + CH - (left > 1 ? 22 : 8)) break;
-        g.font = `12px ${body}`; g.fillStyle = col.text; g.fillText(fit(`• ${e.title}`, CW - 14), x + 7, ty); ty += 16; left--;
+        // the bullet in the event's colour, and a wash of it behind a highlighted event
+        const ec = evColor(e);
+        g.font = `12px ${body}`;
+        if (ec && e.display === 'fill') { g.globalAlpha = 0.22; g.fillStyle = ec; g.fillRect(x + 4, ty - 12, CW - 8, 16); g.globalAlpha = 1; }
+        const label = fit(`• ${e.title}`, CW - 14);
+        g.fillStyle = col.text; g.fillText(label, x + 7, ty);
+        if (ec) { g.fillStyle = ec; g.fillText('•', x + 7, ty); }
+        ty += 16; left--;
       }
       if (left > 0 && room()) { g.font = `12px ${body}`; g.fillStyle = col.dim; g.fillText(`+${left} more`, x + 7, ty); }
     }
@@ -4149,6 +4163,11 @@
     const title = field('Title', el('input', { name: 'title', value: e.title || '', required: true, maxlength: 200 }));
     title.classList.add('ev-title');
     const secret = isGM() ? el('input', { type: 'checkbox', name: 'is_secret', checked: !!Number(e.is_secret) }) : null;
+    // Its own colour (off: the first tag's, as ever) and whether its line is filled in on the calendar
+    const ownColor = el('input', { type: 'checkbox', name: 'own_color', checked: !!e.color });
+    const colorIn = el('input', { type: 'color', name: 'color', value: e.color || e.tags?.[0]?.color || '#b45309', 'aria-label': 'Event colour' });
+    const fillIn = el('input', { type: 'checkbox', name: 'fill', checked: e.display === 'fill' });
+    colorIn.addEventListener('input', () => { ownColor.checked = true; });
     // Details are rich text, like a day's notes. There is no GM only paragraph here: an event is secret as a whole.
     const details = RichText.editor({ text: e.body || '', format: e.body_format || 'plain', label: 'Details', placeholder: 'What happened, who was there, what came of it', mentions: encMentions() });
     // Two short lines above the tags: what and when (the title, the day, how long), then the time of day and GM only
@@ -4162,6 +4181,9 @@
         startField, endField,
         secret ? el('span', { class: 'inline ev-secret' }, lockBox(secret, 'players won\'t see this event or its notes'), el('span', { class: 'lbl' }, 'GM only')) : null),
       tags.node,
+      el('div', { class: 'row ev-look' },
+        el('label', { class: 'inline', 'data-tip': 'Give this event a colour of its own. Off, it takes the colour of its first tag' }, ownColor, el('span', { class: 'lbl' }, 'Own colour')), colorIn,
+        el('label', { class: 'inline', 'data-tip': 'Fill the event\'s line with its colour on the calendar, so it stands out. It needs a colour: its own, or a tag\'s' }, fillIn, el('span', { class: 'lbl' }, 'Highlight on the calendar'))),
       el('div', { class: 'ev-details' }, el('span', { class: 'lbl' }, 'Details'), details.node),
       pinIt ? el('label', { class: 'inline small', 'data-tip': `Put a pin for this event on ${opt.pinAt.map_name}, at the party's marker` }, pinIt, ` 📍 Pin it where the party is, on ${opt.pinAt.map_name}`) : null,
       el('div', { class: 'row' }, el('button', { class: 'primary small' }, e.id ? 'Save event' : 'Add event'), btn('Cancel', () => route(), 'small')));
@@ -4175,7 +4197,8 @@
       try {
         const saved = await post('event_save', { id: e.id, abs_day: from, end_day: n > 1 ? from + n - 1 : null,
           shift: timed ? shiftStart.value : null, shift_end: timed ? shiftEnd.value : null,
-          title: v.title, body: body.text, body_format: body.format, is_secret: v.is_secret, tags: picked }, S.camp.id);
+          title: v.title, body: body.text, body_format: body.format, is_secret: v.is_secret, tags: picked,
+          color: ownColor.checked ? colorIn.value : null, display: fillIn.checked ? 'fill' : 'dot' }, S.camp.id);
         if (pinIt?.checked) {
           try {
             await post('pin_save', { map_id: opt.pinAt.map_id, x: opt.pinAt.x, y: opt.pinAt.y, kind: 'event', event_id: saved.id }, S.camp.id);
@@ -4537,7 +4560,7 @@
         y += 18;
         items.forEach((it, i) => {
           const cy = y + rows[i] * ROW + ROW / 2;
-          const color = lane.color || it.e.tags?.[0]?.color || 'var(--accent)';
+          const color = lane.color || evColor(it.e) || 'var(--accent)';
           const a = Number(it.e.abs_day), b = Number(it.e.end_day ?? it.e.abs_day);
           const when = fmt(a) + (b !== a ? ` → ${fmt(b)}` : '') + (it.e.shift !== null && it.e.shift !== undefined ? ` · ${shiftRange(it.e)}` : '');
           const tags = (it.e.tags || []).map(t => t.name).join(', ');

@@ -198,6 +198,8 @@ CREATE TABLE IF NOT EXISTS events (
   body MEDIUMTEXT,
   body_format VARCHAR(8) NOT NULL DEFAULT 'plain',   -- 'html' = rich text, cleaned by api/richtext.php
   is_secret TINYINT(1) NOT NULL DEFAULT 0,
+  color VARCHAR(16) NULL,                           -- the event's own colour; NULL = its first tag's
+  display VARCHAR(8) NOT NULL DEFAULT 'dot',        -- 'dot' or 'fill': how it shows on the calendar
   created_by BIGINT UNSIGNED NULL,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
