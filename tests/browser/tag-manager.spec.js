@@ -46,6 +46,8 @@ test("a GM renames, recolours and deletes tags, and a default tag starts on new 
 
   // a new event starts with Omen picked; an old one opens with its own tags
   await page.goto(`index.html#/c/${cid}/day/5`);
+  // the Events tab has a + New event of its own: wait for the day before pressing the day's
+  await expect(page.locator(".daybox").first()).toBeVisible();
   await page.getByRole("button", { name: "+ New event" }).click();
   await expect(page.locator("form.event .tagfold-picked")).toHaveText("Omen");
   await page.locator("form.event").getByRole("button", { name: "Cancel" }).click();
