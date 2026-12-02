@@ -11,9 +11,13 @@ function watchErrors(page) {
   // app's own catch still runs), so it is dropped for this site's API; anything cross-origin or elsewhere still counts.
   const cancelledFetch = /\/127\.0\.0\.1:\d+\/api\/\S+ due to access control checks\.$/;
   page.on("pageerror", e => { if (!cancelledFetch.test(e.message)) errors.push(`pageerror: ${e.message}`); });
+  // Firefox logs "downloadable font: download failed ... status=2152398850" (NS_BINDING_ABORTED) for one of this site's
+  // own fonts when a click leaves the page while the font is still loading. The page it belonged to is gone, so it is
+  // dropped; a font that fails for any other reason (a 404, a bad file) has another status and still counts.
+  const cancelledFont = /downloadable font: download failed .*status=2152398850 source: http:\/\/127\.0\.0\.1:\d+\/static\/fonts\//;
   page.on("console", m => {
     // A 401 from the sign-in probe is how a signed-out page learns it is signed out.
-    if (m.type() === "error" && !/status of 40[13]/.test(m.text())) errors.push(`console: ${m.text()}`);
+    if (m.type() === "error" && !/status of 40[13]/.test(m.text()) && !cancelledFont.test(m.text())) errors.push(`console: ${m.text()}`);
   });
   return errors;
 }
