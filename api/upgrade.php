@@ -166,6 +166,8 @@ function upgrade_steps(): array {
             'Added NPC stat blocks: short blocks in a game\'s own NPC format on a Person entry\'s page. Load the stat block starters with Site Admin → Sheets → Load starter templates.'],
         ['063_event_rich_text.sql', fn(PDO $p) => !db_has_column($p, 'events', 'body_format'),
             'An event\'s Details can now be formatted, like a day\'s notes.'],
+        ['064_event_colour.sql', fn(PDO $p) => !db_has_column($p, 'events', 'color'),
+            'An event can have a colour of its own and be highlighted on the calendar.'],
     ];
 }
 
