@@ -216,6 +216,7 @@ CREATE TABLE IF NOT EXISTS tags (
   campaign_id INT UNSIGNED NOT NULL,
   name VARCHAR(40) NOT NULL,
   color VARCHAR(16) NOT NULL DEFAULT '#6b7280',
+  is_default TINYINT(1) NOT NULL DEFAULT 0,          -- picked on a new event to begin with
   UNIQUE KEY uq_tag_name (campaign_id, name),
   FOREIGN KEY (campaign_id) REFERENCES campaigns(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

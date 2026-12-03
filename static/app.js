@@ -4156,7 +4156,8 @@
     const endField = field(`${Word()} End`, shiftEnd, null, `The ${word()} it ends in, on its last day. The same as ${Word()} Start for a one-${word()} event`);
     const syncAllDay = () => { startField.hidden = endField.hidden = allDay.checked; };
     allDay.addEventListener('change', syncAllDay); syncAllDay();
-    const tags = tagPicker(e.tags || []);
+    // a new event starts with the tags the GM marked for new events (Events → Manage tags)
+    const tags = tagPicker(e.id ? e.tags || [] : (e.tags || S.tags.filter(t => Number(t.is_default))));
     const pinIt = !e.id && opt.pinAt && isGM() ? el('input', { type: 'checkbox', name: 'pin_it' }) : null;
     // added from the Events tab rather than from a day, it asks which day it starts on (today to begin with)
     const dayPick = opt.pickDay ? datePicker(start) : null;
@@ -4305,15 +4306,61 @@
       adder.replaceChildren(eventForm(d0, {}, { pickDay: true }));
       adder.querySelector('input')?.focus();
     }, 'primary new-btn', 'Log something that happened, or will happen, on any day') : null;
+    const manage = isGM() ? btn('Manage tags', () => tagsDialog(), 'new-btn', 'Rename, recolour or delete the events\' tags, and pick the ones a new event starts with') : null;
     mount(...campaignHeader('events'), el('div', { class: 'card' },
       el('div', { class: 'row evhead' }, eventsSubtabs('events'),
-        el('div', { class: 'row evhead-actions' }, el('span', { class: 'seg', role: 'group', 'aria-label': 'Show events as' }, asList, asTl), add)),
+        el('div', { class: 'row evhead-actions' }, el('span', { class: 'seg', role: 'group', 'aria-label': 'Show events as' }, asList, asTl), manage, add)),
       adder,
       el('div', { class: 'row evfilters' }, search, when, order),
       used.length ? el('div', { class: 'field' }, el('span', { class: 'lbl' }, 'Tags', tip('Pick one or more tags to see only the events that carry any of them')), tagRow) : null,
       count, list, timeline.node));
     setView(asTimeline); // drawn once it's on the page, so the timeline knows how wide it is
   }
+  /** GMs: the events' tags in one dialog. Each row saves as it is changed: its colour, its name (the tag stays on the
+   * events that carry it), and whether a new event starts with it. Delete takes the tag off every event. */
+  function tagsDialog() {
+    const PALETTE = ['#2563eb', '#0891b2', '#16a34a', '#9333ea', '#e11d48', '#ea580c', '#4d7c0f', '#0f766e'];
+    const rows = el('div', { class: 'tagrows' });
+    let changed = false;
+    const took = r => { S.tags = r.tags; changed = true; };
+    const rowFor = t => {
+      const color = el('input', { type: 'color', value: t.color, 'aria-label': `Colour of ${t.name || 'the new tag'}` });
+      const name = el('input', { value: t.name, maxlength: 40, placeholder: 'Tag name', 'aria-label': t.name ? `Name of ${t.name}` : 'Name of the new tag' });
+      const def = el('input', { type: 'checkbox', checked: !!Number(t.is_default) });
+      const uses = el('span', { class: 'small muted tagrow-uses' }, t.id ? `${t.uses} ${t.uses === 1 ? 'event' : 'events'}` : t.name ? 'Not used yet' : 'New');
+      const save = async () => {
+        if (!name.value.trim()) { if (t.id || t.name) { toast('A tag needs a name', true); name.value = t.name; } return; }
+        try {
+          const r = await post('tag_save', { id: t.id, name: name.value.trim(), color: color.value, is_default: def.checked }, S.camp.id);
+          took(r);
+          Object.assign(t, r.tags.find(x => x.id === r.id) || {});
+          uses.textContent = `${t.uses} ${t.uses === 1 ? 'event' : 'events'}`;
+          toast('Tag saved');
+        } catch (err) { toast(err.message, true); name.value = t.name; }
+      };
+      for (const f of [color, name, def]) f.addEventListener('change', save);
+      const row = el('div', { class: 'tagrow' }, color, name,
+        el('label', { class: 'inline small', 'data-tip': 'A new event starts with this tag picked. It can be taken off in the event\'s form' }, def, ' On new events'), uses,
+        btn('Delete', async () => {
+          if (!t.id) { row.remove(); return; }
+          if (!await confirmDialog(`Delete the tag "${t.name}"? It comes off ${t.uses === 1 ? 'the 1 event' : `the ${t.uses} events`} that carry it. The events stay.`, { ok: 'Delete', danger: true })) return;
+          try { took(await post('tag_delete', { id: t.id }, S.camp.id)); row.remove(); toast('Tag deleted'); } catch (err) { toast(err.message, true); }
+        }, 'small danger', t.id ? 'Delete this tag and take it off its events' : 'Take this row away'));
+      return row;
+    };
+    rows.append(...S.tags.map(t => rowFor({ ...t })));
+    const d = el('dialog', { class: 'kit-dialog tag-dialog', 'aria-label': 'Manage tags' },
+      el('h3', {}, 'Manage tags'),
+      el('p', { class: 'small muted' }, 'These are the events\' tags. A change saves as you make it.'),
+      rows,
+      el('div', { class: 'kit-dialog-actions' },
+        btn('Done', () => d.close(), 'primary'),
+        btn('+ New tag', () => { const r = rowFor({ id: null, name: '', color: PALETTE[rows.children.length % PALETTE.length], is_default: 0, uses: 0 }); rows.append(r); r.querySelector('input:not([type=color])').focus(); }, '', 'Add a tag: give it a name and it is saved')));
+    d.addEventListener('close', () => { d.remove(); if (changed) route(); });
+    document.body.append(d);
+    d.showModal();
+  }
+
   /** The Events tab's two halves along the top of its card: the events, and every reminder. */
   function eventsSubtabs(at) {
     return el('nav', { class: 'subtabs', 'aria-label': 'Events and reminders' }, [['events', 'Events', ''], ['reminders', 'Reminders', '/reminders']].map(([k, label, path]) =>

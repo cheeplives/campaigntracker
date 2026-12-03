@@ -460,11 +460,12 @@ const STARTER_TAGS = [
 const TAG_COLOR = '/^#[0-9a-fA-F]{6}$/';
 /** The campaign's tags plus any starter tag it hasn't used yet (id null), by name. */
 function campaign_tags(int $cid): array {
-    $st = db()->prepare('SELECT id, name, color FROM tags WHERE campaign_id=?');
+    // uses: how many events carry the tag, for the Manage tags screen (secret events are counted, never named)
+    $st = db()->prepare('SELECT t.id, t.name, t.color, t.is_default, COUNT(et.event_id) AS uses FROM tags t LEFT JOIN event_tags et ON et.tag_id=t.id WHERE t.campaign_id=? GROUP BY t.id, t.name, t.color, t.is_default');
     $st->execute([$cid]);
     $tags = [];
-    foreach ($st->fetchAll() as $t) $tags[mb_strtolower($t['name'])] = ['id' => (int)$t['id'], 'name' => $t['name'], 'color' => $t['color']];
-    foreach (STARTER_TAGS as $name => $color) $tags[mb_strtolower($name)] ??= ['id' => null, 'name' => $name, 'color' => $color];
+    foreach ($st->fetchAll() as $t) $tags[mb_strtolower($t['name'])] = ['id' => (int)$t['id'], 'name' => $t['name'], 'color' => $t['color'], 'is_default' => (int)$t['is_default'], 'uses' => (int)$t['uses']];
+    foreach (STARTER_TAGS as $name => $color) $tags[mb_strtolower($name)] ??= ['id' => null, 'name' => $name, 'color' => $color, 'is_default' => 0, 'uses' => 0];
     $tags = array_values($tags);
     usort($tags, fn($a, $b) => strcasecmp($a['name'], $b['name']));
     return $tags;
@@ -1976,6 +1977,48 @@ try {
         db()->commit();
         if (!$old && !$secret) webhook_say($cid, 'event', 'New event: ' . webhook_plain($title, 200));
         out(['ok' => true, 'id' => $id]);
+
+    case 'tag_save': {
+        // GMs: make an event tag, or rename, recolour or change the default of one (a starter tag not used yet has no
+        // row, so it is saved by name and gets one). Renaming keeps the tag on every event that carries it.
+        $cid = cid();
+        $id = p('id') ? int_in(p('id'), 1) : null;
+        $name = trim((string)str_in(p('name'), 40, false));
+        if ($name === '') fail('Give the tag a name');
+        $color = (string)p('color');
+        if (!preg_match(TAG_COLOR, $color)) fail('Pick a colour for the tag');
+        $def = p('is_default') ? 1 : 0;
+        $st = db()->prepare('SELECT id FROM tags WHERE campaign_id=? AND name=?');
+        $st->execute([$cid, $name]);
+        $same = $st->fetchColumn();
+        if ($id) {
+            $st = db()->prepare('SELECT id FROM tags WHERE id=? AND campaign_id=?');
+            $st->execute([$id, $cid]);
+            if (!$st->fetchColumn()) fail('Tag not found', 404);
+            if ($same !== false && (int)$same !== $id) fail('Another tag already has that name');
+            db()->prepare('UPDATE tags SET name=?, color=?, is_default=? WHERE id=? AND campaign_id=?')->execute([$name, strtolower($color), $def, $id, $cid]);
+        } elseif ($same !== false) {
+            $id = (int)$same;
+            db()->prepare('UPDATE tags SET color=?, is_default=? WHERE id=? AND campaign_id=?')->execute([strtolower($color), $def, $id, $cid]);
+        } else {
+            $st = db()->prepare('SELECT COUNT(*) FROM tags WHERE campaign_id=?');
+            $st->execute([$cid]);
+            if ((int)$st->fetchColumn() >= 200) fail('This campaign has reached its limit of 200 event tags', 413);
+            db()->prepare('INSERT INTO tags (campaign_id, name, color, is_default) VALUES (?,?,?,?)')->execute([$cid, $name, strtolower($color), $def]);
+            $id = (int)db()->lastInsertId();
+        }
+        out(['ok' => true, 'id' => $id, 'tags' => campaign_tags($cid)]);
+    }
+
+    case 'tag_delete': {
+        // GMs: delete an event tag. It comes off every event that carried it; the events stay.
+        $cid = cid();
+        $id = int_in(p('id'), 1);
+        $st = db()->prepare('DELETE FROM tags WHERE id=? AND campaign_id=?');
+        $st->execute([$id, $cid]);
+        if (!$st->rowCount()) fail('Tag not found', 404);
+        out(['ok' => true, 'tags' => campaign_tags($cid)]);
+    }
 
     case 'event_delete':
         $cid = cid();

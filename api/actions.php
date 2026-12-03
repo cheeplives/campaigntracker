@@ -105,6 +105,8 @@ const ACTIONS = [
     'shift_note_delete' => ['who' => 'member', 'touch' => true],
     'event_save' => ['who' => 'member', 'touch' => true, 'key' => 'write'],
     'event_delete' => ['who' => 'member', 'touch' => true],
+    'tag_save' => ['who' => 'gm', 'touch' => true],
+    'tag_delete' => ['who' => 'gm', 'touch' => true],
     'note_add' => ['who' => 'member', 'touch' => true],
     'note_delete' => ['who' => 'member', 'touch' => true],
     'downtimes' => ['get' => true, 'who' => 'member'],
