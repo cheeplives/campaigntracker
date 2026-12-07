@@ -801,9 +801,22 @@ test("Start session… on the latest session's page and At the Table: mid-scene,
   await expect(page.getByRole("heading", { level: 2, name: "Session 1" })).toBeVisible();
   await expect(page.locator(".sess-bar + .sess-hang")).toContainText("Left hanging The heir is at the door");
   await expect(page.getByRole("button", { name: /start session/i })).toHaveCount(0);
-  // At the Table: downtime first moves the clock, and the new session starts on it
-  await page.goto(`index.html#/c/${cid}/table`);
-  await page.locator(".tv-bar").getByRole("button", { name: "Start session 3…" }).click();
+  // At the Table has it on a wider screen; a phone's bar leaves it out (it would take another row), so there it is the
+  // latest session's page
+  const phone = page.viewportSize().width <= 560;
+  const startNext = async n => {
+    await page.goto(`index.html#/c/${cid}/table`);
+    const inBar = page.locator(".tv-bar").getByRole("button", { name: `Start session ${n}…` });
+    if (phone) {
+      await expect(page.locator(".tv-bar").getByRole("button", { name: /^Pass time/ })).toBeVisible();
+      await expect(inBar).toBeHidden();
+      const latest = (await api(page, "campaign", undefined, cid)).json.latest_session;
+      await page.goto(`index.html#/c/${cid}/sessions/${latest.id}`);
+      await page.getByRole("button", { name: `Start session ${n}…` }).click();
+    } else await inBar.click();
+  };
+  // downtime first moves the clock, and the new session starts on it
+  await startNext(3);
   await d.getByRole("button", { name: "Downtime first…" }).click();
   const dt = page.locator("dialog.dt-dialog");
   await dt.getByLabel("Downtime").check();
@@ -817,8 +830,7 @@ test("Start session… on the latest session's page and At the Table: mid-scene,
   const s3 = (await api(page, "campaign", undefined, cid)).json.open_session;
   expect(s3).toMatchObject({ number: 3, first_shift: moved });
   // a flashback, from At the Table: one shift before the clock, which stays where it is
-  await page.goto(`index.html#/c/${cid}/table`);
-  await page.locator(".tv-bar").getByRole("button", { name: "Start session 4…" }).click();
+  await startNext(4);
   await d.getByRole("radio", { name: "Flashback" }).check();
   await expect(d.getByLabel("Flashback to: shift")).toBeVisible();
   await d.getByLabel("Title").fill("The old war");

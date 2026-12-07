@@ -8323,6 +8323,7 @@
       const nextSess = btn(`Start session ${nextN}…`, async () => { if (await nextSessionDialog()) route(); }, '',
         S.openSession ? `End ${sessionName(S.openSession)} and start the next one: where it ended, after some downtime, or as a flashback`
           : 'Start the next session: where the last one ended, on the clock, after some downtime, or as a flashback');
+      nextSess.dataset.nextSession = '';   // left off a phone's bar, which it would push onto another row; the session page has it
       tools.push(end, more, nextSess, el('span', { class: 'tv-bar-gap', 'aria-hidden': 'true' }));
     }
     const pop = el('div', { class: 'tv-bar-pop surface-float', hidden: true });

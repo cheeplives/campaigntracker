@@ -837,7 +837,7 @@ dialog.framer-dialog { width: min(400px, calc(100vw - 32px)); }
 /* At the table the action bar floats over the foot of the screen, up to four rows deep on a phone, so there the footer
    keeps clear of it too, unless the bar is folded into the corner. Not wider: room after the page would pull the Legend's
    sticky rail up off the screen at the bottom of the page. */
-@media (max-width: 560px) { body:has(.tv-dock .tv-bar:not(.folded)) .footer { padding-bottom: 320px; } }
+@media (max-width: 560px) { body:has(.tv-dock .tv-bar:not(.folded)) .footer { padding-bottom: 260px; } .tv-bar > [data-next-session] { display: none; } }
 .tbl-wrap { overflow-x: auto; }
 .tbl.users td { vertical-align: top; overflow-wrap: anywhere; }
 .admin-head { padding-bottom: 0; } .admin-head h1 { margin: 0 0 8px; }
