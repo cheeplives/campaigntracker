@@ -101,7 +101,7 @@
     let res;
     try { res = await fetch('api/index.php?' + qs, opt); } catch (err) { if (!leaving) noteFail(0, err.message); if (tracked) SaveState.end(err.message); throw err; }
     if (tracked) SaveState.end(res.ok ? null : `Not saved (${res.status})`);
-    if (res.ok && (action === 'session_save' || action === 'session_delete' || action === 'session_start')) forgetPinSessions();   // the Legend's pinned names
+    if (res.ok && (action === 'session_save' || action === 'session_delete' || action === 'session_start' || action === 'session_next')) forgetPinSessions();   // the Legend's pinned names
     let data;
     try { data = await res.json(); } catch { noteFail(res.status, 'not JSON'); throw Object.assign(new Error(`Server error (${res.status})`), { status: res.status }); }
     // The panel's link was revoked (or its maker lost access): ask for a new one.
@@ -442,6 +442,7 @@
     S.mapIndex = r.maps_index || [];
     S.areasIndex = r.areas_index || [];
     S.openSession = r.open_session || null;
+    S.latestSession = r.latest_session || null;
     S.viewAs = !!r.viewing_as_player;
     E.prep(S.camp.calendar);
     E.setTuning(S.camp.settings?.tuning);
@@ -3093,6 +3094,115 @@
       d.showModal();
     });
   }
+  /** Start the session after the latest one (Start session N… on the latest session's page, and At the Table): the
+   * latest ends first if it is still open, the one it carries on from can be marked as ended mid-scene, and the new one
+   * starts where that ended, on the clock, after some downtime, on another shift, or as a flashback pinned before the
+   * clock. With no session yet it is + New session's dialog. Resolves to the new session, or null. */
+  async function nextSessionDialog() {
+    hideTip();
+    let sessions;
+    try { ({ sessions } = await api('sessions', { query: { cid: S.camp.id } })); } catch (x) { toast(x.message, true); return null; }
+    const prev = sessions[0];
+    if (!prev) return newSessionDialog();
+    // the session it carries on from: the latest that is not a flashback and has in-game dates
+    const base = sessions.find(x => !x.flashback && !x.undated) || null;
+    const n = spd(), number = prev.number + 1, isOpen = x => x.last_day === null || x.last_day === undefined;
+    const startOf = x => x.first_shift ?? x.first_day * n;
+    const prevOpen = isOpen(prev) && !prev.flashback && !prev.undated;
+    return new Promise(resolve => {
+      let made = null, now = nowShift();
+      const radio = (name, value, checked) => el('input', { type: 'radio', name, value, checked: checked || null });
+      // where the latest ends, when it is still open
+      const prevEnd = prevOpen ? shiftPicker(now, `${sessionName(prev)} ends`) : null;
+      const baseEnd = () => !base ? null : base.id === prev.id && prevOpen ? prevEnd.abs()
+        : base.last_shift ?? (isOpen(base) ? now : (base.last_day + 1) * n - 1);
+      // kind: carry on, or a flashback
+      const kindOn = radio('nx-kind', 'on', true), kindBack = radio('nx-kind', 'back');
+      // where it starts: where the last one ended, the clock, or another shift
+      const atEnd = radio('nx-start', 'ended'), atClock = radio('nx-start', 'clock'), atOther = radio('nx-start', 'other');
+      const endLbl = el('span'), clockLbl = el('span');
+      const endRow = el('label', { class: 'inline' }, atEnd, endLbl), clockRow = el('label', { class: 'inline' }, atClock, clockLbl);
+      const other = shiftPicker(now, 'Another start');
+      const otherRow = el('div', {}, el('label', { class: 'inline' }, atOther, ` Another ${word()}`), other.node);
+      const downtime = btn('🛏 Downtime first…', async () => {
+        const dt = await downtimeDialog();
+        if (!dt) return;
+        now = nowShift(); atClock.checked = true; sync();
+      }, 'small', 'Start a rest or a stretch of downtime between the sessions, then start this one where it ends (the downtime moves the clock)');
+      const startField = el('div', { class: 'field', role: 'radiogroup', 'aria-label': 'Starts' }, el('span', { class: 'lbl' }, 'Starts'),
+        endRow, clockRow, otherRow, el('div', { class: 'row' }, downtime));
+      // a flashback: one shift before the clock, and what it shows
+      const back = shiftPicker(Math.max(0, now - n), 'Flashback to');
+      const backField = field('Flashback to', back.node, 'One moment before the clock. The clock does not move, and the next session carries on from where the story left off');
+      // ended mid-scene: what was left hanging, on the session it carries on from
+      const mid = el('input', { type: 'checkbox', checked: !!base?.cliffhanger || null });
+      const hang = el('input', { value: base?.cliffhanger || '', maxlength: 500, placeholder: 'e.g. The bridge is giving way under the cart', 'aria-label': 'What was left hanging' });
+      const midField = base ? el('div', { class: 'field' }, el('label', { class: 'inline' }, mid, ` ${sessionName(base)} ended mid-scene`), hang) : null;
+      const carry = el('input', { type: 'checkbox', checked: true });
+      const carryRow = base ? el('label', { class: 'inline' }, carry, ' Start the notes with where it picks up and the loose ends (? lines) still open') : null;
+      const title = el('input', { maxlength: 200, placeholder: `Session ${number}` });
+      const td = new Date(), pad = v => String(v).padStart(2, '0');
+      const played = el('input', { type: 'date', value: `${td.getFullYear()}-${pad(td.getMonth() + 1)}-${pad(td.getDate())}` });
+      const err = el('p', { class: 'bad small', hidden: true });
+      const go = el('button', { class: 'primary', type: 'submit' }, `Start session ${number}`);
+      const d = el('dialog', { class: 'kit-dialog pt-dialog nx-dialog', 'aria-label': `Start session ${number}` },
+        el('form', { novalidate: true },
+          el('h3', {}, `Start session ${number}`),
+          prevOpen ? field(`${sessionName(prev)} ends`, prevEnd.node, `It is still open. It ends here, on the campaign's clock unless you pick another ${word()}`) : null,
+          prev.is_published ? null : el('p', { class: 'small muted' }, `${sessionName(prev)} isn't published for players yet.`),
+          el('div', { class: 'field', role: 'radiogroup', 'aria-label': 'Kind of session' }, el('span', { class: 'lbl' }, 'Kind'),
+            el('div', { class: 'row' }, el('label', { class: 'inline' }, kindOn, ' Carry on'), el('label', { class: 'inline' }, kindBack, ' Flashback'))),
+          startField, backField, midField, carryRow,
+          el('div', { class: 'row nx-pair' }, field('Title', title), field('Played on', played, null, 'The real-world date of the game night')),
+          err,
+          el('div', { class: 'kit-dialog-actions' }, go, el('button', { type: 'button', onclick: () => d.close() }, 'Cancel'))));
+      function sync() {
+        const flash = kindBack.checked, e = baseEnd();
+        startField.hidden = flash; backField.hidden = !flash;
+        if (carryRow) carryRow.hidden = flash;
+        hang.hidden = !mid.checked;
+        endRow.hidden = e === null;
+        endLbl.textContent = e === null ? '' : ` Where ${sessionName(base)} ended: ${E.fmtShift(cal(), e)}`;
+        const gap = e === null ? 0 : now - e;
+        clockRow.hidden = e !== null && gap === 0;
+        clockLbl.textContent = ` The clock now: ${E.fmtShift(cal(), now)}${gap > 0 ? ` (${gapText(gap)} later)` : gap < 0 ? ` (${gapText(-gap)} earlier)` : ''}`;
+        if (![atEnd, atClock, atOther].some(r => r.checked && !r.closest('[hidden]'))) (endRow.hidden ? atClock : atEnd).checked = true;
+        other.node.hidden = !atOther.checked;
+      }
+      // how far apart two shifts are, in days or shifts
+      const gapText = k => k >= n ? `${Math.round(k / n)} day${Math.round(k / n) === 1 ? '' : 's'}` : `${k} ${k === 1 ? word() : `${word()}s`}`;
+      // the default: where the last one ended, unless the clock has moved on since (downtime, or time passed for prep)
+      atEnd.checked = baseEnd() !== null && baseEnd() >= now;
+      atClock.checked = !atEnd.checked;
+      [kindOn, kindBack, mid, atEnd, atClock, atOther].forEach(x => x.addEventListener('change', sync));
+      prevEnd?.node.addEventListener('change', sync);
+      sync();
+      d.addEventListener('close', () => { d.remove(); resolve(made); });
+      d.querySelector('form').addEventListener('submit', busy(go, async e => {
+        e.preventDefault();
+        err.hidden = true;
+        const flash = kindBack.checked;
+        const first = flash ? back.abs() : atEnd.checked ? baseEnd() : atClock.checked ? now : other.abs();
+        const fail = m => { err.textContent = m; err.hidden = false; };
+        if (prevOpen && prevEnd.abs() < startOf(prev)) return fail(`${sessionName(prev)} can't end before it started.`);
+        if (flash && first >= nowShift()) return fail('A flashback goes back before the campaign\'s clock: pick an earlier shift.');
+        const body = { from: prev.id, first_shift: first, flashback: flash, title: title.value.trim(), played_on: played.value || null, carry: !!carryRow && carry.checked };
+        if (prevOpen) body.prev_end = prevEnd.abs();
+        if (base) body.cliffhanger = mid.checked ? hang.value.trim() : '';
+        try {
+          const r = await post('session_next', body, S.camp.id);
+          made = r.session;
+          if (r.existing) toast(`${sessionName(r.session)} had already started`);
+          else toast(`${sessionName(r.session)} started${flash ? ' as a flashback' : ''}`);
+          S.latestSession = r.session;
+          S.openSession = isOpen(r.session) ? r.session : null;
+        } catch (x) { return fail(x.message); }
+        d.close();
+      }));
+      document.body.append(d);
+      d.showModal();
+    });
+  }
   /** Pick one day and shift (or hour) in a dialog; resolves to the absolute shift, or null. */
   async function pickShiftDialog(title, okLabel) {
     const pick = shiftPicker(nowShift(), title);
@@ -4563,7 +4673,7 @@
         bandRow('Sessions', y0 => sessions.filter(x => x.first_day !== null && !x.undated).map(x => {
           const a = Number(x.first_day), b = (x.last_day === null ? today() : Number(x.last_day)) + 1;
           if (X(b) < 0 || X(a) > W) return null;
-          const label = `Session ${x.number}${x.title ? `: ${x.title}` : ''}`;
+          const label = `Session ${x.number}${x.flashback ? ' (flashback)' : ''}${x.title ? `: ${x.title}` : ''}`;
           const w = Math.max(3, X(b) - X(a));
           // the label clears the band's name when the bar reaches past it, else starts on the bar
           const lx = X(a) < 70 && X(b) > 150 ? 70 : X(a);
@@ -6913,6 +7023,8 @@
   /** The dialog a new downtime card starts from: what kind, how long, and whether to move the clock. */
   function downtimeDialog() {
     hideTip();
+    let made = null, done;
+    const closed = new Promise(r => { done = r; });
     const spd = dtSpd(), min = longRestMin();
     const kinds = Object.entries(DOWNTIME_KINDS).map(([k, x]) => el('label', { class: 'inline dt-kind' },
       el('input', { type: 'radio', name: 'kind', value: k, checked: k === 'long_rest' }), `${x.icon} ${x.label}`));
@@ -6953,7 +7065,7 @@
         err,
         el('div', { class: 'kit-dialog-actions' }, create, el('button', { type: 'button', onclick: () => d.close() }, 'Cancel'))));
     sync();
-    d.addEventListener('close', () => d.remove());
+    d.addEventListener('close', () => { d.remove(); done(made); });
     d.querySelector('form').addEventListener('submit', busy(create, async e => {
       e.preventDefault();
       err.hidden = true;
@@ -6970,6 +7082,7 @@
       try {
         const r = await post('downtime_save', body, S.camp.id);
         if (moveClock.checked && r.end_shift > nowShift()) await passShifts(r.end_shift - nowShift());
+        made = r;
       } catch (x) { err.textContent = x.message; err.hidden = false; return; }
       d.close();
       toast(`${DOWNTIME_KINDS[k].label} added`);
@@ -6978,6 +7091,7 @@
     }));
     document.body.append(d);
     d.showModal();
+    return closed;   // the downtime made (or null), once the dialog has closed
   }
 
   /** When a downtime runs: its dates, or its shifts for a rest. */
@@ -8204,7 +8318,12 @@
       }));
       const more = btn('Pass time…', () => passTimeDialog(route), '',
         'Pass more time at once: skip ahead by an amount or to a date with an activity for the time passed, or start a rest, downtime or a trip');
-      tools.push(end, more, el('span', { class: 'tv-bar-gap', 'aria-hidden': 'true' }));
+      // the next session: ends the open one first, and starts where it ended, on the clock, or as a flashback
+      const nextN = Math.max(S.latestSession?.number || 0, S.openSession?.number || 0) + 1;
+      const nextSess = btn(`Start session ${nextN}…`, async () => { if (await nextSessionDialog()) route(); }, '',
+        S.openSession ? `End ${sessionName(S.openSession)} and start the next one: where it ended, after some downtime, or as a flashback`
+          : 'Start the next session: where the last one ended, on the clock, after some downtime, or as a flashback');
+      tools.push(end, more, nextSess, el('span', { class: 'tv-bar-gap', 'aria-hidden': 'true' }));
     }
     const pop = el('div', { class: 'tv-bar-pop surface-float', hidden: true });
     const lookup = tableLookup(view, () => openPop('note')), note = tableNote();
@@ -8708,7 +8827,7 @@
     encCatNamed, get encMentions() { return encMentions; }, entryForm, fanCtx, field, formData, hideTip, isGM,
     leapSummary, get linkedNote() { return linkedNote; }, get questRow() { return questRow; }, listPage, loadCampaign, lockBox, mapLinks, mount, multiPick,
     notesEntry, get offerNouns() { return offerNouns; }, post, promptDialog, readerEmpty, relationKinds, route,
-    get saveFile() { return saveFile; }, secretTag, select, sessionName, sessionStart, sessionShiftNotes, sessionActionsBox, newSessionDialog, sessionDatesDialog, pickShiftDialog, sessionPlaces, settings, shiftNames, nowShift, tagChip,
+    get saveFile() { return saveFile; }, secretTag, select, sessionName, sessionStart, sessionShiftNotes, sessionActionsBox, newSessionDialog, nextSessionDialog, sessionDatesDialog, pickShiftDialog, sessionPlaces, settings, shiftNames, nowShift, tagChip,
     tagsOf, tip, tipped, toast, today, trail, copyButton, pinButton, vs
   };
   // The Assistant's panel (static/assistant-panel.js): its button goes on the entry and session pages, for GMs of a

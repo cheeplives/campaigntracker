@@ -1268,7 +1268,8 @@ try {
             'encyclopedia' => entry_index($cid, $isGm, $tokenUrls['entry']), 'encyclopedia_ignored' => ignored_terms($cid, $role),
             'encyclopedia_tags' => entry_tags($cid), 'entry_fields' => entry_fields(dec($c['settings_json'])), 'quest_links' => (object)quest_links($cid, $isGm), 'maps_index' => maps_index($cid, $isGm), 'areas_index' => areas_index($cid, $isGm),
             'viewing_as_player' => !empty($GLOBALS['viewing_as_player'])]
-            + ($isGm ? ['open_session' => ($o = open_session($cid)) ? session_out($o, false, true) : null] : []));
+            + ($isGm ? ['open_session' => ($o = open_session($cid)) ? session_out($o, false, true) : null,
+                'latest_session' => ($o = latest_session($cid)) ? session_out($o, false, true) : null] : []));
 
     case 'changed': // polled by open pages: a new value means a GM changed something since
         $cid = cid();
@@ -2255,6 +2256,7 @@ try {
     case 'session_summary_save':
     case 'session_notes_save':
     case 'session_end':
+    case 'session_next':
     case 'session_delete':
     case 'session_shift_add':
     case 'session_shift_remove':

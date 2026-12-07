@@ -187,6 +187,7 @@ const ACTIONS = [
     'session_summary_save' => ['who' => 'gm'],
     'session_notes_save' => ['who' => 'gm'],
     'session_end' => ['who' => 'gm', 'touch' => true],
+    'session_next' => ['who' => 'gm', 'touch' => true],
     'session_delete' => ['who' => 'gm', 'touch' => true],
     'session_shift_add' => ['who' => 'gm', 'touch' => true],
     'session_shift_remove' => ['who' => 'gm', 'touch' => true],

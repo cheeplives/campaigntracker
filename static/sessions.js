@@ -232,6 +232,7 @@
     // an imported session with no in-game dates covers only the shifts it was given one at a time
     if (s.undated) return k ? `${k} ${k === 1 ? w : `${w}s`}, no in-game dates otherwise` : 'No in-game dates';
     const run = runCovered(cal, s);
+    if (s.flashback) return `Flashback to ${run}`;
     return k ? `${run}, and ${k} other ${k === 1 ? E.slotWord(cal) : `${E.slotWord(cal)}s`}` : run;
   }
   function runCovered(cal, s) {

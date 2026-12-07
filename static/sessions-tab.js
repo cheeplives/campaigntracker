@@ -7,7 +7,7 @@
   'use strict';
   const E = root.Engine;
   function make(ctx) {
-    const { S, api, trail, pinButton, attachmentsCard, btn, busy, cal, campaignHeader, clean, confirmDialog, el, encMentions, field, isGM, linkedNote, questRow, revealButtons, listPage, mount, notesEntry, offerNouns, post, readerEmpty, route, sessionName, sessionStart, sessionShiftNotes, sessionActionsBox, newSessionDialog, sessionDatesDialog, pickShiftDialog, sessionPlaces, nowShift, tip, toast } = ctx;
+    const { S, api, trail, pinButton, attachmentsCard, btn, busy, cal, campaignHeader, clean, confirmDialog, el, encMentions, field, isGM, linkedNote, questRow, revealButtons, listPage, mount, notesEntry, offerNouns, post, readerEmpty, route, sessionName, sessionStart, sessionShiftNotes, sessionActionsBox, newSessionDialog, nextSessionDialog, sessionDatesDialog, pickShiftDialog, sessionPlaces, nowShift, tip, toast } = ctx;
 
     // ------------------------------------------------------------ sessions tab
     /** The Sessions tab: every game night, newest first, and the one picked: for GMs its notes beside the summary written
@@ -19,7 +19,8 @@
       if (one) S.sessUploads = one.uploads;
       const href = id => `#/c/${cid}/sessions${id ? `/${id}` : ''}`;
       const item = (x, cls = 'sess-item') => el('a', { class: `${cls === 'lp-start-item' ? '' : 'enc-item '}enc-card ${cls}` + (one?.session.id === x.id ? ' on' : ''), href: href(x.id), 'aria-current': one?.session.id === x.id ? 'page' : null },
-        el('span', { class: 'enc-name' }, sessionName(x), x.last_day === null && isGM() ? el('span', { class: 'chip sess-open', 'data-tip': 'Not ended yet: its last day is still open' }, 'open') : null),
+        el('span', { class: 'enc-name' }, sessionName(x), x.last_day === null && isGM() ? el('span', { class: 'chip sess-open', 'data-tip': 'Not ended yet: its last day is still open' }, 'open') : null,
+          x.flashback ? el('span', { class: 'chip', 'data-tip': 'A moment before the campaign\'s clock, played out of order' }, 'flashback') : null),
         el('small', { class: 'lib-desc' }, [x.played_on ? `Played ${x.played_on}` : null, Sessions.daysCovered(cal(), x),
           isGM() && !x.is_published ? 'not published' : null].filter(Boolean).join(' · ')));
       const add = isGM() ? btn('+ New session', async () => {
@@ -78,13 +79,24 @@
       const rollsCard = shown.length ? el('details', { class: 'card sess-rolls' },
         el('summary', {}, el('h3', {}, `🎲 Rolls this session (${shown.length})`)),
         DiceUI.rollList(el, s.rolls, { table: DiceSystems.campaignSystem(S.camp?.settings?.dice ? { system: S.camp.settings.dice.system } : null)?.table })) : null;
+      // Previously: the session this one carries on from, what was left hanging (GMs), and how its summary opens
+      const prevS = s.previously;
+      const opening = html => {
+        const doc = new DOMParser().parseFromString(String(html || ''), 'text/html');
+        const first = [...doc.body.querySelectorAll('p, li')].map(x => x.textContent.trim()).find(Boolean) || '';
+        return first.length > 320 ? `${first.slice(0, 317).trimEnd()}…` : first;
+      };
+      const previously = prevS ? el('div', { class: 'card sess-prev' },
+        el('h3', {}, 'Previously, in ', el('a', { href: `#/c/${S.camp.id}/sessions/${prevS.id}` }, sessionName(prevS))),
+        prevS.cliffhanger ? el('p', { class: 'sess-hang' }, el('span', { class: 'lbl' }, 'Left hanging'), ' ', prevS.cliffhanger) : null,
+        opening(prevS.summary) ? el('p', { class: 'small' }, opening(prevS.summary)) : null) : null;
       const head = [el('h2', {}, sessionName(s)),
         el('p', { class: 'small muted' }, [s.played_on ? `Played ${s.played_on}` : null, Sessions.daysCovered(cal(), s)].filter(Boolean).join(' · '))];
       // the quests it touches: named in it, or reached through an entry connected to one
       const quests = () => questRow([s.summary, 'html'], [s.rewards, 'html'], [s.loot, 'html'], s.notes_text || '', ...(notes || []).map(n => n.text || ''));
       if (!gm) {
         placesFrom('');
-        return [where, head[0], el('div', { class: 'row sess-bar' }, head[1], el('span', { class: 'sess-bar-gap' }), exportBtn), quests(),
+        return [where, head[0], el('div', { class: 'row sess-bar' }, head[1], el('span', { class: 'sess-bar-gap' }), exportBtn), previously, quests(),
           el('div', { class: 'lib-body' }, (s.summary || '').trim() ? linkedNote(s.summary, 'html') : el('p', { class: 'muted' }, 'Nothing written yet.')),
           ...[['rewards', 'Session Rewards'], ['loot', 'Loot Found']].filter(([k]) => (s[k] || '').trim()).map(([k, title]) =>
             el('div', { class: 'sess-extra', 'data-box': k }, el('h3', {}, title), el('div', { class: 'lib-body' }, linkedNote(s[k], 'html')))), rollsCard, places, pictures];
@@ -105,6 +117,25 @@
         ? btn('End session', busy(null, async () => { await post('session_end', { id: s.id }, cid); S.openSession = null; route(); }), 'small', 'Close this session at the campaign\'s current day, so its dates show the days it covered')
         : btn('Reopen', busy(null, async () => { const r = await post('session_save', { id: s.id, reopen: true }, cid); S.openSession = r.session; route(); }), 'small',
           'Open this session again, so its last day is no longer fixed. Any other open session ends');
+      // the latest session starts the next one (ending this one first while it is open)
+      const latest = !sessions.length || sessions[0].id === s.id;
+      const nextBtn = latest ? btn(`Start session ${s.number + 1}…`,
+        busy(null, async () => { const made = await nextSessionDialog(); if (made) location.hash = `#/c/${cid}/sessions/${made.id}`; }), 'small',
+        s.last_day === null ? 'End this session and start the next: where it ended, after some downtime, or as a flashback'
+          : 'Start the next session: where this one ended, on the clock, after some downtime, or as a flashback') : null;
+      // what was left hanging when it ended mid-scene: the next session's notes and its Previously start from it
+      const hangLine = el('p', { class: 'sess-hang small', hidden: !s.cliffhanger });
+      const drawHang = () => { hangLine.hidden = !s.cliffhanger; hangLine.replaceChildren(el('span', { class: 'lbl' }, 'Left hanging'), ' ', s.cliffhanger || ''); };
+      drawHang();
+      const hangBtn = s.flashback ? null : btn('Ended mid-scene…', busy(null, async () => {
+        const v = await KIT.promptDialog('What was left hanging? The next session picks up from it. Leave it empty if the session ended cleanly.',
+          { title: `${sessionName(s)} ended mid-scene`, value: s.cliffhanger || '', placeholder: 'e.g. The bridge is giving way under the cart', ok: 'Save' });
+        if (v === null) return;
+        const r = await post('session_save', { id: s.id, cliffhanger: v }, cid);
+        s.cliffhanger = r.session.cliffhanger;
+        drawHang();
+        toast(s.cliffhanger ? 'Saved what was left hanging' : 'Marked as ended cleanly');
+      }), 'small', 'Say what was left hanging when it ended on a cliffhanger or mid-event, so the next session picks up from it');
       const del = btn('Delete session', async () => {
         if (!await confirmDialog(`Delete ${sessionName(s)} with its notes and summary?`, { ok: 'Delete', danger: true })) return;
         try {
@@ -133,6 +164,7 @@
       // the shared ⋯ (KIT.menu): closes when an item is picked, on a click elsewhere and on Escape
       const more = KIT.menu({ label: '⋯', ariaLabel: `More for ${sessionName(s)}`, tip: 'End or reopen, export, pin, history, delete', cls: 'more-menu', items: [
         openClose,
+        hangBtn,
         el('hr'),
         el('label', { class: 'inline small', 'data-tip': 'Add your notes to the file, as a list under the summary' }, withNotes, ' Include notes in Export'),
         exportBtn,
@@ -288,7 +320,9 @@
           Object.assign(btn('✕', busy(null, async () => { await post('session_shift_remove', { id: s.id, abs_shift: a }, cid); route(); }), 'link small',
             `Take ${E.fmtShift(cal(), a)} out of this session`), { ariaLabel: `Take ${E.fmtShift(cal(), a)} out` })]), ' ', addShift);
       placesFrom(entry.text());
-      return [where, head[0], bar, extras, details, cols, rollsCard, places, pictures];
+      // Start session N… sits beside the title, so the bar under it keeps to one line on an iPad
+      const titleRow = nextBtn ? el('div', { class: 'row sess-title-row' }, head[0], nextBtn) : head[0];
+      return [where, titleRow, bar, hangLine, extras, details, previously, cols, rollsCard, places, pictures];
     }
 
     // ------------------------------------------------------------ draft from transcript

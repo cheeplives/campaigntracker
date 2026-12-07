@@ -705,3 +705,129 @@ test("a shift's ✕ takes it out of a session, and the session page sets its in-
   expect((await one(page, cid, sid)).json.session.extra_shifts).toEqual([7]);
   expectNoErrors(errors);
 });
+
+test("starting the next session ends the open one, starts where it ended, and carries what was left hanging and the loose ends", async ({ page, browser }) => {
+  const { cid, pp } = await gmAndPlayer(page, browser, "Next session");
+  const now = (await api(page, "campaign", undefined, cid)).json.campaign.current_shift;
+  const a = (await api(page, "session_save", {}, cid)).json.session;
+  await saveNotes(page, cid, a.id, "Met the ferryman\n? Who sent the letter\n    signed only with a crow\n! roll stealth\n");
+  await api(page, "set_time", { current_shift: now + 2 }, cid);
+  const r = await api(page, "session_next", { from: a.id, first_shift: now + 2, cliffhanger: "The bridge is giving  way", carry: true, title: "Over the river" }, cid);
+  expect(r.status, JSON.stringify(r.json)).toBe(200);
+  expect(r.json.session).toMatchObject({ number: 2, first_shift: now + 2, last_shift: null, flashback: false, title: "Over the river" });
+  expect(r.json.session.notes_text).toBe("! Picking up from Session 1: The bridge is giving way\n? Who sent the letter\n    signed only with a crow\n");
+  expect((await one(page, cid, a.id)).json.session).toMatchObject({ last_shift: now + 2, cliffhanger: "The bridge is giving way" });
+  expect((await api(page, "campaign", undefined, cid)).json).toMatchObject({ open_session: { id: r.json.session.id }, latest_session: { number: 2 } });
+  // pressed again from session 1 (twice, or by another GM): session 2 comes back and nothing new is made
+  const again = await api(page, "session_next", { from: a.id, first_shift: now + 2 }, cid);
+  expect(again.json).toMatchObject({ existing: true, session: { id: r.json.session.id } });
+  expect((await api(page, "sessions", undefined, cid)).json.sessions).toHaveLength(2);
+  // session 2's Previously is session 1, with what was left hanging for the GM
+  expect((await one(page, cid, r.json.session.id)).json.session.previously).toMatchObject({ id: a.id, number: 1, cliffhanger: "The bridge is giving way" });
+  // players see the Previously once both are published, never the line left hanging
+  await api(page, "session_save", { id: a.id, is_published: true }, cid);
+  await api(page, "session_save", { id: r.json.session.id, is_published: true }, cid);
+  const theirs = (await one(pp, cid, r.json.session.id)).json.session;
+  expect(theirs.previously).toMatchObject({ id: a.id, number: 1 });
+  expect(theirs.previously).not.toHaveProperty("cliffhanger");
+  expect((await api(pp, "sessions", undefined, cid)).json.sessions.every(x => !("cliffhanger" in x))).toBe(true);
+  // a player can't start one
+  expect((await api(pp, "session_next", { from: r.json.session.id, first_shift: now + 2 }, cid)).status).toBe(403);
+});
+
+test("a flashback is pinned to one shift before the clock, and the session after it carries on from the one before", async ({ page, browser }) => {
+  const { cid } = await gmAndPlayer(page, browser, "Flashback");
+  const now = (await api(page, "campaign", undefined, cid)).json.campaign.current_shift;
+  const a = (await api(page, "session_save", {}, cid)).json.session;
+  await api(page, "set_time", { current_shift: now + 8 }, cid);
+  // not after the clock
+  const late = await api(page, "session_next", { from: a.id, flashback: true, first_shift: now + 8 }, cid);
+  expect(late.status).toBe(400);
+  expect(late.json.message).toContain("before the campaign's clock");
+  const fb = await api(page, "session_next", { from: a.id, flashback: true, first_shift: now + 1, title: "The night of the fire", cliffhanger: "The cart is on the bridge", carry: true }, cid);
+  expect(fb.status, JSON.stringify(fb.json)).toBe(200);
+  expect(fb.json.session).toMatchObject({ number: 2, flashback: true, first_shift: now + 1, last_shift: now + 1, notes_text: null });
+  // session 1 ended on the clock, the clock did not move, and nothing is open
+  expect((await one(page, cid, a.id)).json.session).toMatchObject({ last_shift: now + 8, cliffhanger: "The cart is on the bridge" });
+  const camp = (await api(page, "campaign", undefined, cid)).json;
+  expect(camp.campaign.current_shift).toBe(now + 8);
+  expect(camp.open_session).toBeNull();
+  // a flashback has no Previously; the session after it carries on from session 1, cliffhanger and all
+  expect((await one(page, cid, fb.json.session.id)).json.session.previously).toBeNull();
+  const next = await api(page, "session_next", { from: fb.json.session.id, first_shift: now + 8, carry: true }, cid);
+  expect(next.json.session).toMatchObject({ number: 3, flashback: false, first_shift: now + 8, last_shift: null });
+  expect(next.json.session.notes_text).toBe("! Picking up from Session 1: The cart is on the bridge\n");
+  expect((await one(page, cid, next.json.session.id)).json.session.previously).toMatchObject({ number: 1 });
+});
+
+test("dating imported sessions one after another ends each where the next one starts", async ({ page, browser }) => {
+  const { cid } = await gmAndPlayer(page, browser, "Missing ends");
+  const now = (await api(page, "campaign", undefined, cid)).json.campaign.current_shift;
+  const a = (await api(page, "session_save", {}, cid)).json.session;   // open, from the clock
+  const b = (await api(page, "session_save", { first_shift: now + 3, last_shift: now + 3 }, cid)).json.session;
+  await api(page, "set_time", { current_shift: now + 10 }, cid);
+  // session 2 made open from Dusk: session 1, before it, ends where it starts rather than on the clock
+  expect((await api(page, "session_save", { id: b.id, first_shift: now + 3, last_shift: null }, cid)).status).toBe(200);
+  expect((await one(page, cid, a.id)).json.session).toMatchObject({ last_shift: now + 3 });
+  // session 1 made open again ends the later session 2 on the clock, as before
+  expect((await api(page, "session_save", { id: a.id, first_shift: now, last_shift: null }, cid)).status).toBe(200);
+  expect((await one(page, cid, b.id)).json.session).toMatchObject({ last_shift: now + 10 });
+});
+
+test("Start session… on the latest session's page and At the Table: mid-scene, downtime first and a flashback", async ({ page, browser }) => {
+  const errors = watchErrors(page);
+  const { cid } = await gmAndPlayer(page, browser, "Next session UI");
+  const now = (await api(page, "campaign", undefined, cid)).json.campaign.current_shift;
+  const a = (await api(page, "session_save", {}, cid)).json.session;
+  await saveNotes(page, cid, a.id, "? The missing heir\n");
+  await page.goto(`index.html#/c/${cid}/sessions/${a.id}`);
+  await page.getByRole("button", { name: "Start session 2…" }).click();
+  const d = page.locator("dialog.nx-dialog");
+  await expect(d.getByRole("heading", { name: "Start session 2" })).toBeVisible();
+  await expect(d.getByLabel("Session 1 ends: shift")).toBeVisible();
+  await expect(d.getByLabel("Another start: shift")).toBeHidden();
+  // where session 1 ends is the default, and the clock is the same shift so it isn't offered twice
+  await expect(d.getByRole("radio", { name: /Where Session 1 ended/ })).toBeChecked();
+  await expect(d.getByRole("radio", { name: /The clock now/ })).toBeHidden();
+  await d.getByLabel("Session 1 ended mid-scene").check();
+  await d.getByLabel("What was left hanging").fill("The heir is at the door");
+  await d.getByRole("button", { name: "Start session 2" }).click();
+  await expect(d).toHaveCount(0);
+  await expect(page.locator("#toast")).toContainText("Session 2 started");
+  await expect(page.locator(".sess-prev")).toContainText("Left hanging The heir is at the door");
+  await expect(page.locator(".snote-box, textarea").first()).toHaveValue(/^! Picking up from Session 1: The heir is at the door\n\? The missing heir/);
+  // session 1's page: the line left hanging, and no Start button now that it isn't the latest
+  await page.goto(`index.html#/c/${cid}/sessions/${a.id}`);
+  await expect(page.getByRole("heading", { level: 2, name: "Session 1" })).toBeVisible();
+  await expect(page.locator(".sess-bar + .sess-hang")).toContainText("Left hanging The heir is at the door");
+  await expect(page.getByRole("button", { name: /start session/i })).toHaveCount(0);
+  // At the Table: downtime first moves the clock, and the new session starts on it
+  await page.goto(`index.html#/c/${cid}/table`);
+  await page.locator(".tv-bar").getByRole("button", { name: "Start session 3…" }).click();
+  await d.getByRole("button", { name: "Downtime first…" }).click();
+  const dt = page.locator("dialog.dt-dialog");
+  await dt.getByLabel("Downtime").check();
+  await dt.getByRole("button", { name: "Create" }).click();
+  await expect(dt).toHaveCount(0);
+  const moved = (await api(page, "campaign", undefined, cid)).json.campaign.current_shift;
+  expect(moved).toBeGreaterThan(now);
+  await expect(d.getByRole("radio", { name: /The clock now/ })).toBeChecked();
+  await d.getByRole("button", { name: "Start session 3" }).click();
+  await expect(d).toHaveCount(0);
+  const s3 = (await api(page, "campaign", undefined, cid)).json.open_session;
+  expect(s3).toMatchObject({ number: 3, first_shift: moved });
+  // a flashback, from At the Table: one shift before the clock, which stays where it is
+  await page.goto(`index.html#/c/${cid}/table`);
+  await page.locator(".tv-bar").getByRole("button", { name: "Start session 4…" }).click();
+  await d.getByRole("radio", { name: "Flashback" }).check();
+  await expect(d.getByLabel("Flashback to: shift")).toBeVisible();
+  await d.getByLabel("Title").fill("The old war");
+  await d.getByRole("button", { name: "Start session 4" }).click();
+  await expect(page.locator("#toast")).toContainText("Session 4: The old war started as a flashback");
+  const camp = (await api(page, "campaign", undefined, cid)).json;
+  expect(camp.campaign.current_shift).toBe(moved);
+  expect(camp.latest_session).toMatchObject({ number: 4, flashback: true, first_shift: moved - 4, last_shift: moved - 4 });
+  await page.goto(`index.html#/c/${cid}/sessions`);
+  await expect(page.locator(".sess-item").first()).toContainText("flashback");
+  expectNoErrors(errors);
+});

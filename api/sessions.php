@@ -25,6 +25,12 @@ function open_session(int $cid): ?array {
     $st->execute([$cid]);
     return $st->fetch() ?: null;
 }
+/** The campaign's latest session (the highest number), or null. */
+function latest_session(int $cid): ?array {
+    $st = db()->prepare('SELECT * FROM play_sessions WHERE campaign_id=? ORDER BY number DESC, id DESC LIMIT 1');
+    $st->execute([$cid]);
+    return $st->fetch() ?: null;
+}
 /** The shifts each of these sessions takes in outside its run, ascending: session id => [abs shift, ...]. */
 function session_extras(array $ids): array {
     $ids = array_values(array_unique(array_map('intval', $ids)));
@@ -50,7 +56,9 @@ function session_out(array $s, bool $full, bool $isGm, ?array $extra = null): ar
         'first_shift' => $s['first_shift'] === null ? null : (int)$s['first_shift'],
         'last_shift' => $s['last_shift'] === null ? null : (int)$s['last_shift'],
         'is_published' => (bool)(int)$s['is_published'], 'version' => (int)$s['version'], 'undated' => (bool)(int)($s['undated'] ?? 0),
-        'extra_shifts' => $extra ?? (session_extras([(int)$s['id']])[(int)$s['id']] ?? [])];
+        'extra_shifts' => $extra ?? (session_extras([(int)$s['id']])[(int)$s['id']] ?? []),
+        'flashback' => (bool)(int)($s['flashback'] ?? 0)];
+    if ($isGm) $o['cliffhanger'] = $s['cliffhanger'] ?? null;   // the GM's own line, never sent to players
     if ($full) {
         $o['summary'] = (string)rich_for($s['summary'], $isGm);
         if (array_key_exists('rewards', $s)) { // the Session Rewards and Loot Found columns, once install.php has added them
@@ -95,6 +103,57 @@ function session_create(int $cid, int $firstDay, string $title = '', ?string $pl
     db()->prepare('INSERT INTO play_sessions (campaign_id, number, title, played_on, first_day, last_day, first_shift, last_shift, created_by) VALUES (?,?,?,?,?,?,?,?,?)')
         ->execute([$cid, $number, $title, $playedOn ?? date('Y-m-d'), floordiv($first, $spd), $last === null ? null : floordiv($last, $spd), $first, $last, me()['id']]);
     return (int)db()->lastInsertId();
+}
+/** The sessions of campaign $cid that need the next one's start as their end: a dated session left open (or brought in
+ * by an import without an end) that is not the latest ends where the next dated session starts. */
+function sessions_fill_missing_ends(int $cid): void {
+    $c = campaign_row($cid);
+    $spd = slots_per_day(dec($c['calendar_json']));
+    $st = db()->prepare('SELECT * FROM play_sessions WHERE campaign_id=? AND undated=0 ORDER BY number, id');
+    $st->execute([$cid]);
+    $rows = $st->fetchAll();
+    $start = fn(array $x) => $x['first_shift'] !== null ? (int)$x['first_shift'] : (int)$x['first_day'] * $spd;
+    for ($i = 0; $i < count($rows) - 1; $i++) {
+        $x = $rows[$i];
+        if ($x['last_day'] !== null) continue;
+        $end = max($start($x), $start($rows[$i + 1]));
+        db()->prepare('UPDATE play_sessions SET last_day=?, last_shift=? WHERE id=?')
+            ->execute([max((int)$x['first_day'], floordiv($end, $spd)), $x['first_shift'] === null ? null : $end, $x['id']]);
+    }
+}
+/** The latest session of campaign $cid before session number $number (or the latest of all when null) that is not a
+ * flashback and has in-game dates: the one a new session carries on from. $isGm false: published ones only. */
+function session_carried_from(int $cid, ?int $number = null, bool $isGm = true): ?array {
+    $st = db()->prepare('SELECT * FROM play_sessions WHERE campaign_id=? AND flashback=0 AND undated=0' . ($number === null ? '' : ' AND number < ?')
+        . ($isGm ? '' : ' AND is_published=1') . ' ORDER BY number DESC LIMIT 1');
+    $st->execute($number === null ? [$cid] : [$cid, $number]);
+    return $st->fetch() ?: null;
+}
+/** The loose ends a session's notes leave: each line marked ? with the lines indented under it, as text for the next
+ * session's notes. Sessions from before the text box keep them as rows, the ones not ticked as covered. */
+function session_loose_ends(array $s): array {
+    $out = [];
+    if (($s['notes_text'] ?? null) === null) {
+        $st = db()->prepare('SELECT depth, text FROM session_notes WHERE session_id=? AND is_covered=0 ORDER BY position, id');
+        $st->execute([$s['id']]);
+        $in = null;
+        foreach ($st->fetchAll() as $n) {
+            $t = trim((string)$n['text']); $d = (int)$n['depth'];
+            if ($in !== null && $d > $in) { $out[] = str_repeat('    ', $d - $in) . $t; continue; }
+            $in = null;
+            if (str_starts_with($t, '?')) { $out[] = $t; $in = $d; }
+        }
+        return $out;
+    }
+    $in = null;
+    foreach (preg_split('/\r?\n/', (string)$s['notes_text']) as $raw) {
+        if (trim($raw) === '') continue;
+        $w = strlen(str_replace("\t", '    ', $raw)) - strlen(ltrim(str_replace("\t", '    ', $raw)));
+        if ($in !== null && $w > $in) { $out[] = substr(str_replace("\t", '    ', $raw), $in); continue; }
+        $in = null;
+        if (str_starts_with(ltrim($raw), '?')) { $out[] = trim($raw); $in = $w; }
+    }
+    return $out;
 }
 /** A session's first and last shifts after its days were changed to $first and $last: a shift that no longer falls on
  * its day becomes that day's first (or last) shift; a session from before 027 keeps none. */
@@ -164,7 +223,11 @@ function sessions_action(string $action): void {
         $span = (int)($s['undated'] ?? 0) ? [1, 0] : session_span($s, slots_per_day(dec($c['calendar_json'])), (int)$c['current_shift']);
         $rolls = dice_in_shifts($cid, $isGm, $span, session_extras([(int)$s['id']])[(int)$s['id']] ?? []);
         // GMs get the old note rows too while the notes haven't been saved as text, for the page to fold in
-        out(['session' => session_out($s, true, $isGm) + ['files' => $files, 'rolls' => $rolls], 'uploads' => upload_info()]
+        // Previously: the session this one carries on from, with its cliffhanger for a GM (a flashback has none)
+        $prev = array_key_exists('flashback', $s) && !(int)$s['flashback'] ? session_carried_from($cid, (int)$s['number'], $isGm) : null;
+        $previously = $prev ? ['id' => (int)$prev['id'], 'number' => (int)$prev['number'], 'title' => $prev['title'],
+            'summary' => (string)rich_for($prev['summary'], $isGm)] + ($isGm ? ['cliffhanger' => $prev['cliffhanger']] : []) : null;
+        out(['session' => session_out($s, true, $isGm) + ['files' => $files, 'rolls' => $rolls, 'previously' => $previously], 'uploads' => upload_info()]
             + ($isGm ? ['notes' => ($s['notes_text'] ?? null) === null ? snotes((int)$s['id']) : []] : []));
 
     case 'session_save': // GMs: a new session, or a change to one's title, dates or publishing; reopen makes it the open one
@@ -185,6 +248,11 @@ function sessions_action(string $action): void {
                 : (array_key_exists('first_day', body()) || array_key_exists('last_day', body()) || p('reopen') ? 0 : (int)($s['undated'] ?? 0));
             db()->prepare('UPDATE play_sessions SET title=?, played_on=?, first_day=?, last_day=?, is_published=?, undated=? WHERE id=?')
                 ->execute([$title, $played, $first, $last, $pub, $undated, $s['id']]);
+            if (array_key_exists('cliffhanger', body())) {   // what was left hanging; blank: it ended cleanly
+                if (!array_key_exists('cliffhanger', $s)) fail('Open install.php on the server and press Install or upgrade first', 400);
+                $hang = trim(preg_replace('/\s+/u', ' ', (string)str_in(p('cliffhanger'), 500)));
+                db()->prepare('UPDATE play_sessions SET cliffhanger=? WHERE id=?')->execute([$hang === '' ? null : $hang, $s['id']]);
+            }
             [$fs, $ls] = session_shifts_for_days($s, $cid, $first, $last);
             // its in-game start and end set to the shift (the session page's In-game dates…): last_shift null leaves it open,
             // ending any other open session, as Reopen does
@@ -193,7 +261,18 @@ function sessions_action(string $action): void {
                 $fs = int_in(p('first_shift'));
                 $ls = p('last_shift') === null ? null : int_in(p('last_shift'));
                 if ($ls !== null && $ls < $fs) fail('It can\'t end before it starts');
-                if ($ls === null && $s['last_day'] !== null) sessions_end_all($cid);
+                if ($ls === null && $s['last_day'] !== null) {
+                    // another open session ends: an earlier one where this one starts (as when dating imported sessions
+                    // one after another), a later one on the clock
+                    $st = db()->prepare('SELECT * FROM play_sessions WHERE campaign_id=? AND last_day IS NULL AND id<>?');
+                    $st->execute([$cid, $s['id']]);
+                    foreach ($st->fetchAll() as $o) {
+                        if ((int)$o['number'] > (int)$s['number']) { sessions_end_all($cid, (int)$o['id']); continue; }
+                        $end = max(session_span($o, $spd, $fs)[0], $fs);
+                        db()->prepare('UPDATE play_sessions SET last_day=?, last_shift=? WHERE id=?')
+                            ->execute([max((int)$o['first_day'], floordiv($end, $spd)), $o['first_shift'] === null ? null : $end, $o['id']]);
+                    }
+                }
                 $first = floordiv($fs, $spd); $last = $ls === null ? null : floordiv($ls, $spd);
                 $undated = array_key_exists('undated', body()) && p('undated') ? 1 : 0;
                 db()->prepare('UPDATE play_sessions SET first_day=?, last_day=?, undated=? WHERE id=?')->execute([$first, $last, $undated, $s['id']]);
@@ -259,6 +338,68 @@ function sessions_action(string $action): void {
         else sessions_end_all($cid);
         foreach ($ending as $e) webhook_say($cid, 'session', 'Session ' . (int)$e['number'] . (trim((string)$e['title']) !== '' ? ': ' . webhook_plain((string)$e['title'], 150) : '') . ' has ended.');
         out(['ok' => true]);
+
+    case 'session_next': // GMs: the session after session `from`, which must be the latest. An open `from` ends first, on
+        // prev_end (the clock when not given). The new one starts on first_shift and stays open; flashback: true pins it to
+        // that one shift before the clock instead, ended as it starts, and the clock never moves for it. cliffhanger sets
+        // what was left hanging on the session it carries on from (the latest that is not a flashback); carry: true starts
+        // the new notes with that line and the loose ends (? lines) of the sessions it follows. When a later session than
+        // `from` already exists (pressed twice, or by another GM), that one comes back with existing: true.
+        $cid = cid();
+        need_gm($cid);
+        db()->beginTransaction();
+        db()->prepare('SELECT id FROM campaigns WHERE id=? FOR UPDATE')->execute([$cid]);   // one new session at a time
+        $prev = session_row($cid, int_in(p('from'), 1), true, true);
+        if (!array_key_exists('flashback', $prev)) fail('Open install.php on the server and press Install or upgrade first', 400);
+        $latest = latest_session($cid);
+        if ((int)$latest['id'] !== (int)$prev['id']) {
+            db()->commit();
+            out(['ok' => true, 'existing' => true, 'session' => session_out($latest, true, true)]);
+        }
+        $c = campaign_row($cid);
+        $spd = slots_per_day(dec($c['calendar_json']));
+        $now = (int)$c['current_shift'];
+        $flash = (bool)p('flashback');
+        $fs = int_in(p('first_shift'));
+        if ($flash && $fs >= $now) fail('A flashback goes back before the campaign\'s clock: pick an earlier shift');
+        // the session before ends, if it is still open
+        if ($prev['last_day'] === null) {
+            [$a] = session_span($prev, $spd, $now);
+            $end = (int)$prev['flashback'] ? $a : (p('prev_end') === null ? $now : int_in(p('prev_end')));
+            if ($end < $a) fail('Session ' . (int)$prev['number'] . ' can\'t end before it started');
+            db()->prepare('UPDATE play_sessions SET last_day=?, last_shift=? WHERE id=?')
+                ->execute([floordiv($end, $spd), $prev['first_shift'] === null ? null : $end, $prev['id']]);
+            webhook_say($cid, 'session', 'Session ' . (int)$prev['number'] . (trim((string)$prev['title']) !== '' ? ': ' . webhook_plain((string)$prev['title'], 150) : '') . ' has ended.');
+        }
+        sessions_fill_missing_ends($cid);
+        // what was left hanging goes on the session the new one carries on from
+        $from = session_carried_from($cid);
+        if ($from && array_key_exists('cliffhanger', body())) {
+            $hang = trim(preg_replace('/\s+/u', ' ', (string)str_in(p('cliffhanger'), 500)));
+            db()->prepare('UPDATE play_sessions SET cliffhanger=? WHERE id=?')->execute([$hang === '' ? null : $hang, $from['id']]);
+            $from['cliffhanger'] = $hang === '' ? null : $hang;
+        }
+        // the new notes: where it picks up, then the loose ends still open (a flashback's own, then the session before it)
+        $notes = null;
+        if (p('carry') && !$flash) {
+            $lines = [];
+            if ($from && ($from['cliffhanger'] ?? null) !== null) $lines[] = '! Picking up from Session ' . (int)$from['number'] . ': ' . $from['cliffhanger'];
+            $seen = [];
+            foreach (array_filter([session_row($cid, (int)$prev['id']), $from && (int)$from['id'] !== (int)$prev['id'] ? $from : null]) as $x)
+                foreach (session_loose_ends($x) as $l) if (!isset($seen[$l])) { $seen[$l] = true; $lines[] = $l; }
+            if ($lines) $notes = implode("\n", $lines) . "\n";
+        }
+        $st = db()->prepare('SELECT COALESCE(MAX(number), 0) + 1 FROM play_sessions WHERE campaign_id=?');
+        $st->execute([$cid]);
+        $number = (int)$st->fetchColumn();
+        $title = trim(preg_replace('/\s+/u', ' ', (string)str_in(p('title'), 200)));
+        db()->prepare('INSERT INTO play_sessions (campaign_id, number, title, played_on, first_day, last_day, first_shift, last_shift, flashback, notes_text, created_by) VALUES (?,?,?,?,?,?,?,?,?,?,?)')
+            ->execute([$cid, $number, $title, date_in(p('played_on')) ?? date('Y-m-d'), floordiv($fs, $spd), $flash ? floordiv($fs, $spd) : null,
+                $fs, $flash ? $fs : null, $flash ? 1 : 0, $notes, me()['id']]);
+        $id = (int)db()->lastInsertId();
+        db()->commit();
+        webhook_say($cid, 'session', 'Session ' . $number . ($title !== '' ? ': ' . webhook_plain($title, 150) : '') . ($flash ? ', a flashback,' : '') . ' has started.');
+        out(['ok' => true, 'session' => session_out(session_row($cid, $id), true, true)]);
 
     case 'session_shift_add': // GMs: a shift for the session to take in; one inside its run is already covered
         $cid = cid();
