@@ -837,7 +837,7 @@ dialog.framer-dialog { width: min(400px, calc(100vw - 32px)); }
 /* At the table the action bar floats over the foot of the screen, up to four rows deep on a phone, so there the footer
    keeps clear of it too, unless the bar is folded into the corner. Not wider: room after the page would pull the Legend's
    sticky rail up off the screen at the bottom of the page. */
-@media (max-width: 560px) { body:has(.tv-dock .tv-bar:not(.folded)) .footer { padding-bottom: 260px; } }
+@media (max-width: 560px) { body:has(.tv-dock .tv-bar:not(.folded)) .footer { padding-bottom: 260px; } .tv-bar > [data-next-session] { display: none; } }
 .tbl-wrap { overflow-x: auto; }
 .tbl.users td { vertical-align: top; overflow-wrap: anywhere; }
 .admin-head { padding-bottom: 0; } .admin-head h1 { margin: 0 0 8px; }
@@ -1365,6 +1365,20 @@ dialog.kit-dialog.conn-dialog { width: min(640px, calc(100vw - 32px)); }
 .sess-bar { align-items: center; gap: 6px 10px; margin-top: -4px; }
 .sess-bar > p { margin: 0; }
 .sess-bar-gap { flex: 1; }
+.sess-title-row { justify-content: space-between; align-items: center; gap: 8px 12px; }
+.sess-title-row > h2 { margin-bottom: 0; }
+/* the session it carries on from, and what that left hanging when it ended mid-scene */
+.sess-prev { margin: 4px 0 14px; padding: 10px 14px; }
+.sess-prev h3 { margin: 0; }
+.sess-prev p { margin: 6px 0 0; }
+.sess-hang { margin: 2px 0 8px; }
+.sess-hang[hidden] { display: none; }
+.sess-hang .lbl { margin-right: 4px; }
+/* Start session N…: the rows of where it starts, and the title beside the date played */
+.nx-dialog .field[hidden], .nx-dialog .inline[hidden], .nx-dialog input[hidden], .nx-dialog .row[hidden] { display: none; }
+.nx-dialog [role="radiogroup"] > .inline:not([hidden]), .nx-dialog [role="radiogroup"] > div:not([hidden]) { display: flex; margin: 2px 0; }
+.nx-dialog [role="radiogroup"] > div { flex-wrap: wrap; align-items: center; gap: 6px; }
+.nx-pair { gap: 10px; flex-wrap: wrap; } .nx-pair .field { flex: 1 1 12em; }
 .sess-pub { gap: 4px; padding: 1px 8px; font-size: .85rem; cursor: pointer; border: 1px solid var(--line); border-radius: var(--radius); }
 .sess-pub:has(input:checked) { background: color-mix(in srgb, var(--accent) 16%, var(--bg)); color: var(--text); border-color: var(--accent); }
 .sess-fields[hidden], .sess-sumhead [hidden] { display: none; }

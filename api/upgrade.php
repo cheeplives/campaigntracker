@@ -170,6 +170,8 @@ function upgrade_steps(): array {
             'An event can have a colour of its own and be highlighted on the calendar.'],
         ['065_tag_defaults.sql', fn(PDO $p) => !db_has_column($p, 'tags', 'is_default'),
             'GMs can manage event tags on the Events tab, and pick tags that new events start with.'],
+        ['066_session_follow_on.sql', fn(PDO $p) => !db_has_column($p, 'play_sessions', 'flashback'),
+            'A session can start the next one where it ended, end on a cliffhanger that the next one picks up, and be a flashback pinned to a moment in the past.'],
     ];
 }
 
