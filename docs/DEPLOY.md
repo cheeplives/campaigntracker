@@ -289,8 +289,15 @@ Once you're sure of the new site:
 
 ```sh
 cd ~/gms-almanac.com
-./deploy.sh        # git pull --ff-only, php -l, tools/migrate.php, then tools/security-check.php
+./deploy.sh        # git pull --ff-only, php -l, tools/stamp-assets.php, tools/migrate.php, then tools/security-check.php
 ```
+
+After the pull, deploy.sh gives every script and stylesheet in `index.html` and `panel.html` a version in its address
+(`static/app.js?v=3f9c0a12be`, from what the file holds), and `.htaccess` lets browsers keep a file with a version for
+a year. So opening the app asks the server for the page and nothing else that hasn't changed. That is why `git status`
+on the server shows those two pages as changed: deploy.sh puts them back before its next pull. If you ever update with
+a plain `git pull`, run `git checkout -- index.html panel.html` first and `php tools/stamp-assets.php` after; without
+the stamp the app still works, it just checks each script again on every load.
 
 Database upgrades need nothing from you: after the pull, deploy.sh runs `php tools/migrate.php`, which looks for
 anything new under `db/migrations/` (each step checks for its table or column, so it never runs twice) and does

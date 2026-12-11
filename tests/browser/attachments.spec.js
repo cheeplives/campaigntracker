@@ -207,13 +207,14 @@ test("uploads are checked by their contents, size and type, and served so the br
   const res = await page.request.get(txt.json.file.url);
   expect(res.headers()["content-type"]).toBe("text/plain; charset=utf-8");
   expect(res.headers()["content-disposition"]).toMatch(/^attachment;/);
-  // A picture is shown inline, sandboxed, and only revalidated from the cache.
+  // A picture is shown inline, sandboxed, and kept in the browser's cache for five minutes; other files are asked about each time.
   const pic = await upload(page, cid, id, "nuln.png", PNG, "image/png");
   const shown = await page.request.get(pic.json.file.url);
   expect(shown.headers()["content-type"]).toBe("image/png");
   expect(shown.headers()["content-disposition"]).toMatch(/^inline;/);
   expect(shown.headers()["content-security-policy"]).toBe("default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox");
-  expect(shown.headers()["cache-control"]).toBe("private, no-cache");
+  expect(shown.headers()["cache-control"]).toBe("private, max-age=300");
+  expect(res.headers()["cache-control"]).toBe("private, no-cache");
   const again = await page.request.get(pic.json.file.url, { headers: { "If-None-Match": shown.headers()["etag"] } });
   expect(again.status()).toBe(304);
   // Uploads need the security token like every other change.

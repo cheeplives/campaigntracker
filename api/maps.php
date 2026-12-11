@@ -480,7 +480,7 @@ function party_set_current_region(int $cid, ?int $rid): void {
     $old = party_current_region($cid);
     $s = dec(campaign_row($cid)['settings_json']) ?: [];
     $s['current_region'] = $rid;
-    db()->prepare('UPDATE campaigns SET settings_json=? WHERE id=?')->execute([json_in($s), $cid]);
+    db()->prepare('UPDATE campaigns SET settings_json=? WHERE id=?')->execute([json_in($s), $cid]); campaign_forget();
     party_today_follows($cid, $old);
 }
 /** Once the campaign's current region has changed from $old, today (the day the clock is on) moves with the party: its
@@ -520,7 +520,7 @@ function party_remove_member(int $cid, int $uid, bool $player = false): void {
 }
 /** Inside a transaction: lock campaign $cid's groups against other writers (the campaign row is the lock, as in party_rows). */
 function party_lock(int $cid): void {
-    db()->prepare('SELECT id FROM campaigns WHERE id=? FOR UPDATE')->execute([$cid]);
+    db()->prepare('SELECT id FROM campaigns WHERE id=? FOR UPDATE')->execute([$cid]); campaign_forget();
 }
 /** Inside a transaction, after party_lock: group $id of campaign $cid as it is now, or fail as not found. */
 function party_reread(int $cid, $id): array {

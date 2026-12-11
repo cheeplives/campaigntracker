@@ -92,4 +92,13 @@ test("a campaign has room for so many days, and a day's saves have a ceiling", a
   expect(r.status).toBe(429);
   expect(r.json.message).toMatch(/until tomorrow/);
   sql(`DELETE FROM rate_limits WHERE bucket = 'write_kb' AND id = 'u${uid}'`);
+
+  // The per-minute write limit counts in one statement: a new minute starts at one, and past the limit a save is refused.
+  sql(`DELETE FROM rate_limits WHERE bucket = 'write' AND id = 'u${uid}'`);
+  expect((await api(page, "event_save", { abs_day: 3, title: "First" }, cid)).status).toBe(200);
+  expect(Number(sql(`SELECT hits FROM rate_limits WHERE bucket = 'write' AND id = 'u${uid}'`))).toBe(1);
+  sql(`UPDATE rate_limits SET hits = 600, window_start = FLOOR(UNIX_TIMESTAMP() / 60) * 60 WHERE bucket = 'write' AND id = 'u${uid}'`);
+  const fast = await api(page, "event_save", { abs_day: 3, title: "Too fast" }, cid);
+  expect(fast.status).toBe(429);
+  sql(`DELETE FROM rate_limits WHERE bucket = 'write' AND id = 'u${uid}'`);
 });

@@ -29,7 +29,7 @@ function mdimport(int $cid, array $b): array {
     if (count($links) > MDIMPORT_LINKS_MAX) fail('Send up to ' . MDIMPORT_LINKS_MAX . ' links at a time');
     $r = mdimport_report();
     db()->beginTransaction();
-    db()->prepare('SELECT id FROM campaigns WHERE id=? FOR UPDATE')->execute([$cid]); // one import at a time
+    db()->prepare('SELECT id FROM campaigns WHERE id=? FOR UPDATE')->execute([$cid]); campaign_forget(); // one import at a time
     $idx = scabard_index($cid);
     $tags = [];
     foreach ($entries as $e) {

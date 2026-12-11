@@ -249,16 +249,20 @@ function files_action(string $action): void {
             header('Location: ' . $src, true, 302);
             exit;
         }
+        if (!isset(UPLOAD_TYPES[$a['mime']])) fail('File not found', 404);
+        // The stored file never changes, so its name is its version. A picture may be reused from the browser's cache
+        // for five minutes (a map with its tokens and pins, or the Encyclopedia's portraits, then asks for none of them
+        // again while someone works); after that the browser asks again, so a picture a GM has since hidden, or a
+        // member who has left, is refused within five minutes in the one browser that already had it. Other files are
+        // asked about every time. Either way, an unchanged file is a 304 at once: attachment_row() above has already
+        // said this member may see it, and the uploads folder is not touched.
+        $etag = '"' . $a['stored_name'] . '"';
+        header('Cache-Control: ' . ($a['kind'] === 'image' && empty($_GET['dl']) ? 'private, max-age=300' : 'private, no-cache'));
+        header('ETag: ' . $etag);
+        if (trim((string)($_SERVER['HTTP_IF_NONE_MATCH'] ?? '')) === $etag) { http_response_code(304); exit; }
         $dir = upload_dir()['dir'];
         $path = $dir && preg_match('/^[0-9a-f]{32}$/', $a['stored_name']) ? "$dir/{$a['stored_name']}" : '';
         if ($path === '' || !is_file($path)) fail('File not found', 404);
-        if (!isset(UPLOAD_TYPES[$a['mime']])) fail('File not found', 404);
-        // The stored file never changes, so its name is its version. no-cache: the browser asks each time, so a file
-        // a GM has since hidden is refused rather than shown from the cache.
-        $etag = '"' . $a['stored_name'] . '"';
-        header('Cache-Control: private, no-cache');
-        header('ETag: ' . $etag);
-        if (trim((string)($_SERVER['HTTP_IF_NONE_MATCH'] ?? '')) === $etag) { http_response_code(304); exit; }
         $inline = $a['kind'] === 'image' && empty($_GET['dl']);
         $ascii = preg_replace('/[^A-Za-z0-9._ -]/', '_', $a['original_name']);
         header('Content-Type: ' . $a['mime'] . ($a['mime'] === 'text/plain' ? '; charset=utf-8' : ''));

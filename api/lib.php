@@ -330,6 +330,26 @@ function current_user(): ?array {
   // A panel link (api/panel.php) signs the request in as its member instead of the session.
   if (isset($GLOBALS['panel_user'])) return $u = $GLOBALS['panel_user'];
   if (empty($_SESSION['user_id'])) return $u = null;
+  if (has_access_table() && has_table('user_profiles')) {
+    // One query on every request: the account, its standing here and the name it set (what chronicle_status() and
+    // with_profile() would each read again).
+    $st = db()->prepare('SELECT u.*, ca.status AS cc_status, p.user_id AS cc_has_profile, p.name AS cc_name, p.pronouns AS cc_pronouns
+      FROM users u LEFT JOIN chronicle_access ca ON ca.user_id = u.id LEFT JOIN user_profiles p ON p.user_id = u.id WHERE u.id = ? LIMIT 1');
+    $st->execute([$_SESSION['user_id']]);
+    $row = $st->fetch();
+    if (!$row) return $u = null;
+    $row['status'] = (string) ($row['cc_status'] ?: 'pending');
+    $row['is_admin'] = is_site_admin($row) ? 1 : 0;
+    $row['provider_name'] = (string) $row['display_name'];
+    $row['custom_name'] = $row['pronouns'] = null;
+    if ($row['cc_has_profile'] !== null) {
+      $row['custom_name'] = $row['cc_name'];
+      $row['pronouns'] = $row['cc_pronouns'];
+      if ((string) $row['cc_name'] !== '') $row['display_name'] = $row['cc_name'];
+    }
+    unset($row['cc_status'], $row['cc_has_profile'], $row['cc_name'], $row['cc_pronouns']);
+    return $u = $row;
+  }
   $st = db()->prepare('SELECT * FROM users WHERE id = ? LIMIT 1');
   $st->execute([$_SESSION['user_id']]);
   $row = $st->fetch();
@@ -457,16 +477,16 @@ function rate_limit(string $bucket, string $id, int $max, int $windowSec, int $w
   if (!cfg('rate_limit_enabled', true)) return;
   $now = time();
   $win = (int) (floor($now / $windowSec) * $windowSec);
+  $n = max(1, $weight);
   try {
     $pdo = db();
-    $pdo->prepare(
+    // One statement: a new bucket starts at $n; an existing one adds $n in the same window or starts again in a new one,
+    // and LAST_INSERT_ID(expr) hands the new count back through lastInsertId() without a second query.
+    $st = $pdo->prepare(
       'INSERT INTO rate_limits (bucket, id, window_start, hits) VALUES (:b, :i, :w1, :n1)
-       ON DUPLICATE KEY UPDATE hits = IF(window_start = :w2, hits + :n2, :n3), window_start = :w3'
-    )->execute([':b' => $bucket, ':i' => $id, ':w1' => $win, ':w2' => $win, ':w3' => $win,
-      ':n1' => max(1, $weight), ':n2' => max(1, $weight), ':n3' => max(1, $weight)]);
-    $sel = $pdo->prepare('SELECT hits FROM rate_limits WHERE bucket = ? AND id = ? LIMIT 1');
-    $sel->execute([$bucket, $id]);
-    $hits = (int) $sel->fetchColumn();
+       ON DUPLICATE KEY UPDATE hits = LAST_INSERT_ID(IF(window_start = :w2, hits + :n2, :n3)), window_start = :w3');
+    $st->execute([':b' => $bucket, ':i' => $id, ':w1' => $win, ':w2' => $win, ':w3' => $win, ':n1' => $n, ':n2' => $n, ':n3' => $n]);
+    $hits = $st->rowCount() === 1 ? $n : (int) $pdo->lastInsertId();
     if (random_int(1, 100) === 1) {
       $pdo->prepare('DELETE FROM rate_limits WHERE window_start < ?')->execute([$now - 86400]);
     }

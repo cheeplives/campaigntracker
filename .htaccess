@@ -70,6 +70,13 @@
   <FilesMatch "\.(html|m?js|css)$">
     Header set Cache-Control "no-cache"
   </FilesMatch>
+  # ...except a script or stylesheet asked for with a version (?v=, written by tools/stamp-assets.php when deploy.sh
+  # runs). Its address changes whenever the file does, so the browser may keep it for a year without asking.
+  <FilesMatch "\.(m?js|css)$">
+    <If "%{QUERY_STRING} =~ /(^|&)v=[0-9a-f]{10}(&|$)/">
+      Header set Cache-Control "public, max-age=31536000, immutable"
+    </If>
+  </FilesMatch>
 </IfModule>
 # ...and let that check work. mod_deflate adds "-gzip" to a compressed file's ETag, and Apache then never matches the
 # ETag the browser sends back, so every "has it changed?" got the whole file again: every page load downloaded all
