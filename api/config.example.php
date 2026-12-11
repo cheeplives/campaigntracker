@@ -94,7 +94,9 @@ return [
 
   // --- Session / cookie -----------------------------------------------------
   'session' => [
-    // The session cookie's name. Keep it unique if another app ever shares the domain.
+    // The session cookie's name. Keep it unique if another app ever shares the domain. With cookie_secure on, the
+    // browser gets it as __Host-<name> (only this host, only over https, so no other subdomain can set it); a
+    // browser still holding <name> is moved over without signing out.
     'name'            => 'chronicle_sid',
     'idle_timeout'    => 60 * 60 * 24 * 14,   // seconds of inactivity before logout (14d)
     'absolute_timeout'=> 60 * 60 * 24 * 60,   // hard cap on a session's life (60d)

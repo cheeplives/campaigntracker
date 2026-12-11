@@ -17,6 +17,8 @@ if (!isset($oauth[$provider]) || empty($oauth[$provider]['client_id'])) {
   json_error(400, 'unknown_provider', 'That sign-in provider is not set up.');
 }
 
+// The one place a session starts without a cookie: the state has to be kept until the provider sends the person back.
+boot_session(true);
 $state = bin2hex(random_bytes(32));
 $_SESSION['oauth'] = [
   'state'    => $state,

@@ -43,9 +43,11 @@ function report_shot($v): array {
     return [$bytes, $m[1]];
 }
 
-/** One report for the Reports tab: everything but the picture itself, which report_shot serves. */
+/** One report for the Reports tab: everything but the picture itself, which report_shot serves. The list leaves out the
+ * page details (context, up to 60 KB a report), which come with `report` when someone opens them. */
 function report_row(array $r): array {
-    return ['id' => (int)$r['id'], 'message' => $r['message'], 'page' => $r['page'], 'context' => dec($r['context_json']) ?: new stdClass(),
+    return ['id' => (int)$r['id'], 'message' => $r['message'], 'page' => $r['page'],
+        'context' => array_key_exists('context_json', $r) ? (dec($r['context_json']) ?: new stdClass()) : null,
         'has_shot' => (bool)(int)$r['has_shot'], 'status' => $r['status'], 'github_url' => $r['github_url'],
         'user_id' => $r['user_id'] === null ? null : (int)$r['user_id'], 'who' => $r['who'], 'email' => $r['email'],
         'closed_by' => $r['closer'], 'closed_at' => $r['closed_at'], 'created_at' => $r['created_at']];
@@ -118,7 +120,7 @@ function reports_action(string $action): void {
         case 'reports': // site admins: status (open | resolved | github | all), newest first
             $status = (string)($_GET['status'] ?? 'open');
             $where = in_array($status, REPORT_STATUSES, true) ? 'WHERE r.status = ?' : '';
-            $st = db()->prepare('SELECT r.id, r.user_id, r.message, r.page, r.context_json, r.shot IS NOT NULL AS has_shot, r.status, r.github_url,
+            $st = db()->prepare('SELECT r.id, r.user_id, r.message, r.page, r.shot IS NOT NULL AS has_shot, r.status, r.github_url,
                 r.closed_at, r.created_at, ' . user_name_sql('u') . ' AS who, u.email, ' . user_name_sql('c') . ' AS closer
                 FROM site_reports r LEFT JOIN users u ON u.id = r.user_id LEFT JOIN users c ON c.id = r.closed_by ' . $where . '
                 ORDER BY r.created_at DESC, r.id DESC LIMIT 200');
@@ -128,6 +130,9 @@ function reports_action(string $action): void {
             out(['reports' => array_map('report_row', $st->fetchAll()),
                 'counts' => array_map('intval', array_merge(array_fill_keys(REPORT_STATUSES, 0), $counts)),
                 'github' => ['repo' => $gh['repo'], 'direct' => $gh['repo'] !== '' && $gh['token'] !== '']]);
+
+        case 'report': // site admins: id; one report with its page details, for Session details on the Reports tab
+            out(['report' => report_get(int_in($_GET['id'] ?? 0, 1))]);
 
         case 'report_shot': // site admins: id; the screenshot itself
             $st = db()->prepare('SELECT shot, shot_mime FROM site_reports WHERE id = ?');
