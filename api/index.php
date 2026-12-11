@@ -1187,6 +1187,7 @@ try {
 
     case 'report_send':
     case 'reports':
+    case 'report':
     case 'report_shot':
     case 'report_status':
     case 'report_github':

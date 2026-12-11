@@ -195,6 +195,22 @@
       return hash ? el('a', { href: hash }, hash) : el('span', { class: 'mono' }, u || '(no page)');
     };
 
+    /** Session details: fetched the first time they are opened, since the list leaves them out. */
+    function sessionDetails(r) {
+      const box = el('details', { class: 'report-more' }, el('summary', {}, 'Session details'));
+      const body = el('div', {}, el('p', { class: 'small muted' }, 'Loading…'));
+      box.append(body);
+      let asked = false;
+      box.addEventListener('toggle', () => {
+        if (!box.open || asked) return;
+        asked = true;
+        api('report', { query: { id: r.id } })
+          .then(({ report }) => body.replaceChildren(detailList(report.context)))
+          .catch(err => { asked = false; body.replaceChildren(el('p', { class: 'small muted' }, err.message)); });
+      });
+      return box;
+    }
+
     async function viewReports(head, mount) {
       const { reports, counts, github } = await api('reports', { query: { status: filter } });
       const redraw = () => viewReports(head, mount).catch(err => toast(err.message, true));
@@ -239,7 +255,7 @@
         el('div', { class: 'small' }, 'Page: ', pageLink(r.page)),
         r.has_shot ? el('a', { href: `api/index.php?a=report_shot&id=${r.id}`, target: '_blank', rel: 'noopener', class: 'report-thumb', 'data-tip': 'Open the screenshot full size' },
           el('img', { src: `api/index.php?a=report_shot&id=${r.id}`, alt: `Screenshot sent with report ${r.id}`, loading: 'lazy' })) : null,
-        el('details', { class: 'report-more' }, el('summary', {}, 'Session details'), detailList(r.context)),
+        sessionDetails(r),
         r.status !== 'open' && r.closed_by ? el('p', { class: 'small muted' }, `${STATUS[r.status]} by ${r.closed_by}${r.closed_at ? `, ${when(r.closed_at)}` : ''}.`) : null,
         r.github_url ? el('p', { class: 'small' }, el('a', { href: r.github_url, target: '_blank', rel: 'noopener' }, 'The issue on GitHub')) : null,
         el('div', { class: 'actions report-actions' },

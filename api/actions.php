@@ -42,6 +42,7 @@ const ACTIONS = [
     'site_setting_save' => ['who' => 'admin'],
     'report_send' => ['who' => 'account'],
     'reports' => ['get' => true, 'who' => 'admin'],
+    'report' => ['get' => true, 'who' => 'admin'],
     'report_shot' => ['get' => true, 'who' => 'admin'],
     'report_status' => ['who' => 'admin'],
     'report_github' => ['who' => 'admin'],

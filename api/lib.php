@@ -177,9 +177,30 @@ function session_dir(array $s): ?string {
   return $dir;
 }
 
-function boot_session(): void {
+/**
+ * The session cookie's name: the config's session.name with __Host- in front when the cookie is Secure, which tells
+ * the browser to take that cookie only from this host, over https, for the whole site, so another subdomain can never
+ * plant or overwrite it. Over plain http (local testing) browsers refuse a __Host- cookie, so the name stays as set.
+ */
+function session_cookie_name(array $s): string {
+  $base = (string) ($s['name'] ?? 'chronicle_sid');
+  return (bool) ($s['cookie_secure'] ?? true) && !str_starts_with($base, '__Host-') ? "__Host-$base" : $base;
+}
+
+/**
+ * Start the session, but only for a browser that already has one, or when $create asks for one (a sign-in starting).
+ * A request with no session cookie (signed out, a VTT or panel key, a probe of me.php) gets an empty $_SESSION and
+ * leaves no session file or cookie behind. A browser still holding the cookie under its name from before the __Host-
+ * prefix keeps its session: the id is carried over to the new name and the old cookie is cleared.
+ */
+function boot_session(bool $create = false): void {
   if (session_status() === PHP_SESSION_ACTIVE) return;
   $s = cfg('session', []);
+  $base = (string) ($s['name'] ?? 'chronicle_sid');
+  $name = session_cookie_name($s);
+  $old = $name !== $base && !isset($_COOKIE[$name]) && is_string($_COOKIE[$base] ?? null)
+    && preg_match('/^[A-Za-z0-9,-]{22,256}$/', $_COOKIE[$base]) ? $_COOKIE[$base] : null;
+  if (!$create && !isset($_COOKIE[$name]) && $old === null) { $_SESSION = []; return; }
   $ownDir = session_dir($s);
   if ($ownDir !== null) {
     session_save_path($ownDir);
@@ -203,7 +224,8 @@ function boot_session(): void {
   // Keep session files at least as long as the idle window.
   ini_set('session.gc_maxlifetime', (string) max($idle, 1440));
 
-  session_name($s['name'] ?? 'chronicle_sid');
+  session_name($name);
+  if ($old !== null) session_id($old);   // strict mode still refuses an id that has no session behind it
   session_set_cookie_params([
     'lifetime' => $cookieLife,
     'path'     => '/',
@@ -212,6 +234,12 @@ function boot_session(): void {
     'samesite' => 'Lax',
   ]);
   session_start();
+  if ($old !== null) {
+    // Moved to the new name: the browser gets the new cookie now and loses the old one.
+    $p = ['path' => '/', 'secure' => (bool) ($s['cookie_secure'] ?? true), 'httponly' => true, 'samesite' => 'Lax'];
+    setcookie($name, session_id(), ['expires' => $cookieLife > 0 ? time() + $cookieLife : 0] + $p);
+    setcookie($base, '', ['expires' => time() - 42000] + $p);
+  }
 
   // Idle + absolute timeout enforcement.
   $now = time();
@@ -241,6 +269,7 @@ function boot_session(): void {
 
 function destroy_session(): void {
   $_SESSION = [];
+  if (session_status() !== PHP_SESSION_ACTIVE) return;   // there was none (boot_session() starts one only for a cookie)
   if (ini_get('session.use_cookies')) {
     $p = session_get_cookie_params();
     setcookie(session_name(), '', [
@@ -253,6 +282,7 @@ function destroy_session(): void {
 
 /** Call right after establishing privilege (login) to prevent fixation. */
 function session_login(int $userId): void {
+  boot_session(true);
   session_regenerate_id(true);
   $_SESSION['user_id'] = $userId;
   $_SESSION['created'] = time();

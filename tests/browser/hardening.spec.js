@@ -93,3 +93,34 @@ test("the API refuses to run on a database that is behind, and says what to run"
   const src = fs.readFileSync(path.join(ROOT, "api", "index.php"), "utf8");
   expect(src).toMatch(/if \(!schema_current\(db\(\), dirname\(__DIR__\)\)\) json_error\(503, 'needs_upgrade'/);
 });
+
+test("a request with no session cookie starts no session; starting a sign-in does", async ({ playwright }) => {
+  const req = await playwright.request.newContext({ baseURL: test.info().project.use.baseURL });
+  try {
+    // signed out: me.php, a public action and a campaign action leave no cookie (and so no session file)
+    for (const url of ["api/auth/me.php", "api/index.php?a=starter_sources", "api/index.php?a=campaign&cid=1"]) {
+      const res = await req.get(url);
+      expect(res.headers()["set-cookie"], url).toBeUndefined();
+    }
+    // starting a sign-in keeps its state in a new session, so that one sets the cookie
+    const login = await req.get("api/auth/login.php?provider=google", { maxRedirects: 0 });
+    expect(login.status()).toBe(302);
+    expect(login.headers()["set-cookie"]).toMatch(/^chronicle_sid=/);
+  } finally {
+    await req.dispose();
+  }
+});
+
+test("over https the session cookie is a __Host- cookie, and one under the old name is carried over", async () => {
+  const name = cfg => php(`echo json_encode(session_cookie_name(${cfg}));`);
+  expect(await name("['name' => 'chronicle_sid', 'cookie_secure' => true]")).toBe("__Host-chronicle_sid");
+  expect(await name("['cookie_secure' => true]")).toBe("__Host-chronicle_sid");
+  expect(await name("['name' => '__Host-x', 'cookie_secure' => true]")).toBe("__Host-x");
+  expect(await name("['name' => 'chronicle_sid', 'cookie_secure' => false]")).toBe("chronicle_sid");
+  // a browser that still sends the old name keeps its session under the new one
+  const carried = await php(
+    `$GLOBALS['__CFG']['session']['cookie_secure'] = true; $id = 'carried' . bin2hex(random_bytes(12));` +
+    `file_put_contents(session_dir(cfg('session')) . "/sess_$id", 'user_id|i:42;'); $_COOKIE = ['chronicle_sid' => $id];` +
+    `boot_session(); echo json_encode([session_name(), session_id() === $id, $_SESSION['user_id'] ?? null]); session_destroy();`);
+  expect(carried).toEqual(["__Host-chronicle_sid", true, 42]);
+});

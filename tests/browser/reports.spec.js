@@ -57,6 +57,10 @@ test("the ! button sends a report with a screenshot, and Site Admin's Reports ta
   expect(shot.headers()["content-type"]).toBe("image/jpeg");
   await card.getByText("Session details").click();
   await expect(card.locator(".report-details")).toContainText("Sheet templates");
+  // the list leaves each report's page details out; they come with the one report when it is opened
+  const listed = (await (await ap.request.get("api/index.php?a=reports&status=open")).json()).reports.find(r => r.id === Number(id));
+  expect(listed.context).toBeNull();
+  expect(Object.keys((await (await ap.request.get(`api/index.php?a=report&id=${id}`)).json()).report.context).length).toBeGreaterThan(0);
 
   // Resolve unfixed takes it off the Open list; Reopen puts it back.
   await card.getByRole("button", { name: "Resolve unfixed" }).click();
