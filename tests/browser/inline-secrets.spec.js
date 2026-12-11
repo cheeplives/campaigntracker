@@ -80,6 +80,9 @@ test("a player's save of an entry or a tome keeps the GM's secret paragraphs whe
   expect((await api(pp, "tome_save", { id: t.id, version: ptome.version, kind: "book", title: "Ledger", body: "<p>Ale, bread.</p><p>A room.</p>" }, cid)).status).toBe(200);
   expect((await get(page, `a=tome&cid=${cid}&id=${t.id}`)).tome.body).toBe("<p>Ale, bread.</p><aside>Hidden debts.</aside><p>A room.</p>");
   expect((await get(pp, `a=tome&cid=${cid}&id=${t.id}`)).tome.body).toBe("<p>Ale, bread.</p><p>A room.</p>");
+  // The list's word counts are kept on the row and follow each save: the GM's count has the secret paragraph, a player's hasn't.
+  expect((await get(page, `a=library&cid=${cid}`)).tomes.find(x => x.id === t.id).words).toBe(6);
+  expect((await get(pp, `a=library&cid=${cid}`)).tomes.find(x => x.id === t.id).words).toBe(4);
 
   // Plain-text day notes are shown as typed: an "<aside>" typed into them is not a secret paragraph.
   expect((await api(page, "day_update", { abs_day: 2, notes: "see <aside>x</aside>" }, cid)).status).toBe(200);

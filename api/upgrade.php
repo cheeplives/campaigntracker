@@ -172,6 +172,8 @@ function upgrade_steps(): array {
             'GMs can manage event tags on the Events tab, and pick tags that new events start with.'],
         ['066_session_follow_on.sql', fn(PDO $p) => !db_has_column($p, 'play_sessions', 'flashback'),
             'A session can start the next one where it ended, end on a cliffhanger that the next one picks up, and be a flashback pinned to a moment in the past.'],
+        ['067_tome_words.sql', fn(PDO $p) => !db_has_column($p, 'library_tomes', 'words_at'),
+            'The Library list keeps each tome\'s word count instead of reading every tome to count it.'],
     ];
 }
 

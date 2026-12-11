@@ -280,7 +280,7 @@ function sessions_action(string $action): void {
             db()->prepare('UPDATE play_sessions SET first_shift=?, last_shift=? WHERE id=?')->execute([$fs, $ls, $s['id']]);
             $id = (int)$s['id'];
         } else {
-            db()->prepare('SELECT id FROM campaigns WHERE id=? FOR UPDATE')->execute([$cid]); // one new session at a time
+            db()->prepare('SELECT id FROM campaigns WHERE id=? FOR UPDATE')->execute([$cid]); campaign_forget(); // one new session at a time
             $c = campaign_row($cid);
             $spd = slots_per_day(dec($c['calendar_json']));
             // first_shift: started at a shift picked (+ New session's Starting when?, or A new session on a shift); with
@@ -348,7 +348,7 @@ function sessions_action(string $action): void {
         $cid = cid();
         need_gm($cid);
         db()->beginTransaction();
-        db()->prepare('SELECT id FROM campaigns WHERE id=? FOR UPDATE')->execute([$cid]);   // one new session at a time
+        db()->prepare('SELECT id FROM campaigns WHERE id=? FOR UPDATE')->execute([$cid]); campaign_forget();   // one new session at a time
         $prev = session_row($cid, int_in(p('from'), 1), true, true);
         if (!array_key_exists('flashback', $prev)) fail('Open install.php on the server and press Install or upgrade first', 400);
         $latest = latest_session($cid);

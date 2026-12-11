@@ -113,9 +113,7 @@ function role(int $cid): string {
     static $cache = [];
     if (isset($cache[$cid])) return $cache[$cid];
     $u = me();
-    $st = db()->prepare('SELECT id FROM campaigns WHERE id=?');
-    $st->execute([$cid]);
-    if (!$st->fetch()) fail('Campaign not found', 404);
+    campaign_row($cid);                                   // 404 for a campaign that isn't there
     if (panel_public()) $r = 'player';                    // a public panel link: any player, with no account of its own
     elseif ($u['is_admin']) $r = 'gm';
     else {
@@ -201,9 +199,7 @@ function dawn_first(int $cid): void {
     if (isset($done[$cid])) return;
     $done[$cid] = true;
     $pdo = db();
-    $st = $pdo->prepare('SELECT calendar_json FROM campaigns WHERE id=?');
-    $st->execute([$cid]);
-    $cal = dec((string)$st->fetchColumn());
+    $cal = dec((string)campaign_row($cid)['calendar_json']);
     if (!is_array($cal) || ($cal['shiftOrder'] ?? '') === 'dawn') return;
     $pdo->beginTransaction();
     try {
@@ -214,7 +210,7 @@ function dawn_first(int $cid): void {
         foreach (['shiftNames', 'lightLevels'] as $k) if (isset($cal[$k])) $cal[$k] = rotate_shift_list($cal[$k]);
         $cal['shiftOrder'] = 'dawn';
         $pdo->prepare('UPDATE campaigns SET calendar_json=?, current_shift=current_shift-1 WHERE id=?')
-            ->execute([json_encode($cal, JSON_UNESCAPED_UNICODE), $cid]);
+            ->execute([json_encode($cal, JSON_UNESCAPED_UNICODE), $cid]); campaign_forget();
         $st = $pdo->prepare('SELECT id, settings_json FROM regions WHERE campaign_id=?');
         $st->execute([$cid]);
         foreach ($st->fetchAll() as $r) {
@@ -245,13 +241,20 @@ function holiday_color($v): string {
     return is_string($v) && preg_match('/^#[0-9a-fA-F]{3,8}$/', $v) ? $v : '#b8860b';
 }
 
+/** The campaigns row, read once per request: role(), dawn_first() and most actions all want it. Whatever changes the row
+ * calls campaign_forget() straight after, so the next read sees the change. */
 function campaign_row(int $cid): array {
-    $st = db()->prepare('SELECT * FROM campaigns WHERE id=?');
-    $st->execute([$cid]);
-    $c = $st->fetch();
-    if (!$c) fail('Campaign not found', 404);
-    return $c;
+    $memo = &campaign_memo();
+    if (!isset($memo[$cid])) {
+        $st = db()->prepare('SELECT * FROM campaigns WHERE id=?');
+        $st->execute([$cid]);
+        $memo[$cid] = $st->fetch() ?: null;
+    }
+    return $memo[$cid] ?? fail('Campaign not found', 404);
 }
+function &campaign_memo(): array { static $memo = []; return $memo; }
+/** Drop the remembered campaigns rows: call it after any UPDATE campaigns. */
+function campaign_forget(): void { $memo = &campaign_memo(); $memo = []; }
 /** SQL for how a writer is labelled in campaign $cid: their character name, else their account name.
  * Needs the users row joined as u and their campaign_members row LEFT JOINed as m. */
 define('AUTHOR_SQL', "COALESCE(NULLIF(m.character_name, ''), " . user_name_sql() . ")");
@@ -329,7 +332,7 @@ function convert_time_mode(PDO $pdo, int $cid, ?array $old, ?array $new): void {
     $n0 = slots_per_day($old); $n1 = slots_per_day($new);
     $split = fn(int $a) => [floordiv($a, $n1), $a - $n1 * floordiv($a, $n1)];
     $pdo->prepare('UPDATE campaigns SET current_shift=? WHERE id=?')
-        ->execute([convert_slot((int)campaign_row($cid)['current_shift'], $old, $new), $cid]);
+        ->execute([convert_slot((int)campaign_row($cid)['current_shift'], $old, $new), $cid]); campaign_forget();
 
     $st = $pdo->prepare('SELECT abs_day, shift, activity, gm_notes, visibility_override FROM shifts WHERE campaign_id=? ORDER BY abs_day, shift');
     $st->execute([$cid]);
@@ -613,7 +616,7 @@ function label_shifts(int $cid, int $spd, int $from, int $to, string $label, boo
 /** Tell open pages about a GM's change. Most changes are marked 'touch' in api/actions.php and out() calls this; an
  * action whose notice depends on what changed (a private reminder, a player's own pin) calls it itself. */
 function touch_campaign(int $cid): void {
-    db()->prepare('UPDATE campaigns SET updated_at=CURRENT_TIMESTAMP WHERE id=?')->execute([$cid]);
+    db()->prepare('UPDATE campaigns SET updated_at=CURRENT_TIMESTAMP WHERE id=?')->execute([$cid]); campaign_forget();
 }
 
 // ---------- quotas ----------
@@ -867,7 +870,7 @@ function campaign_copy(int $cid, string $name, bool $setupOnly): array {
         $s = dec($c['settings_json']) ?: [];
         if (isset($s['current_region'])) {
             $s['current_region'] = $ids['regions'][(int)$s['current_region']] ?? null;
-            $pdo->prepare('UPDATE campaigns SET settings_json=? WHERE id=?')->execute([json_in($s), $new]);
+            $pdo->prepare('UPDATE campaigns SET settings_json=? WHERE id=?')->execute([json_in($s), $new]); campaign_forget();
         }
         $pdo->commit();
     } catch (Throwable $e) {
@@ -1361,7 +1364,7 @@ try {
                 $rid = (int)$pdo->lastInsertId();
                 $s = dec($settings) ?: [];
                 $s['current_region'] = $rid;
-                $pdo->prepare('UPDATE campaigns SET settings_json=? WHERE id=?')->execute([json_in($s), $cid]);
+                $pdo->prepare('UPDATE campaigns SET settings_json=? WHERE id=?')->execute([json_in($s), $cid]); campaign_forget();
             }
         }
         foreach ((array)p('holidays', []) as $h) {
@@ -1387,7 +1390,7 @@ try {
             // A new time mode (or a new number of hours in hours mode) moves the clock and everything kept by shift.
             if (time_mode($oldCal) !== time_mode($newCal) || slots_per_day($oldCal) !== slots_per_day($newCal)) convert_time_mode($pdo, $cid, $oldCal, $newCal);
             $pdo->prepare('UPDATE campaigns SET name=?, description=?, calendar_json=?, settings_json=? WHERE id=?')
-                ->execute([$name, str_in($desc, 5000), $cal, $settings, $cid]);
+                ->execute([$name, str_in($desc, 5000), $cal, $settings, $cid]); campaign_forget();
             $pdo->commit();
         } catch (Throwable $e) {
             $pdo->rollBack();
@@ -1424,7 +1427,7 @@ try {
         $cid = cid(); need_gm($cid);
         $shift = int_in(p('current_shift'));
         $was = (int)campaign_row($cid)['current_shift'];
-        db()->prepare('UPDATE campaigns SET current_shift=? WHERE id=?')->execute([$shift, $cid]);
+        db()->prepare('UPDATE campaigns SET current_shift=? WHERE id=?')->execute([$shift, $cid]); campaign_forget();
         // label: the new date and shift in words ("Dusk, 3 Firstmonth 1492"), which the calendar maths in the browser
         // (static/engine.js) works out; it is only for the campaign's Discord channels
         $label = trim((string)str_in(p('label'), 200));
@@ -1504,7 +1507,7 @@ try {
         $cid = cid(); need_owner($cid);
         $uid = int_in(p('user_id'), 1);
         if (member_role($cid, $uid) !== 'gm') fail('Pick one of this campaign\'s GMs', 404);
-        db()->prepare('UPDATE campaigns SET created_by=? WHERE id=?')->execute([$uid, $cid]);
+        db()->prepare('UPDATE campaigns SET created_by=? WHERE id=?')->execute([$uid, $cid]); campaign_forget();
         out(['ok' => true]);
 
     case 'invite_link':

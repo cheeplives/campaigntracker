@@ -545,6 +545,10 @@ CREATE TABLE IF NOT EXISTS library_tomes (
   title VARCHAR(200) NOT NULL,
   description VARCHAR(1000) NULL,
   body MEDIUMTEXT,
+  -- word counts kept on the row, as of version words_at (067): words for a GM, words_open for a player
+  words INT UNSIGNED NULL,
+  words_open INT UNSIGNED NULL,
+  words_at INT UNSIGNED NULL,
   version INT UNSIGNED NOT NULL DEFAULT 1,
   created_by BIGINT UNSIGNED NULL,
   updated_by BIGINT UNSIGNED NULL,
